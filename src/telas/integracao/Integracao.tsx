@@ -1,2 +1,83 @@
-// Stub do T-00; o T-06 troca.
-export function Integracao() { return <h1>Integração</h1>; }
+import { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { REDE } from '../../cadeia/rede';
+import type { Endereco } from '../../contracts/tipos';
+import { CHAIN_ID, URL_BASE } from '../../prompt/constantes';
+import { gerarPrompt, type VersaoPrompt } from '../../prompt/gerarPrompt';
+
+const ENDERECO = /^0x[0-9a-fA-F]{40}$/;
+
+async function copiar(texto: string) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    // fallback: seleção + execCommand
+    const t = document.createElement('textarea');
+    t.value = texto;
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+}
+
+const VERSOES: { v: VersaoPrompt; titulo: string }[] = [
+  { v: 'mostrar', titulo: 'Mostrar e verificar' },
+  { v: 'emitir', titulo: 'Mostrar, verificar e emitir pela MetaMask' },
+];
+
+export function Integracao() {
+  const [q] = useSearchParams();
+  const [contrato, setContrato] = useState(q.get('contrato') ?? '');
+  const [cid, setCid] = useState(q.get('cid') ?? '');
+  const [copiado, setCopiado] = useState<VersaoPrompt | null>(null);
+
+  const valido = ENDERECO.test(contrato.trim());
+  const cidLimpo = cid.trim().replace(/^ipfs:\/\//, '');
+  const dados = {
+    contrato: contrato.trim() as Endereco,
+    chainId: CHAIN_ID,
+    rpc: REDE.rpcs[0],
+    explorador: REDE.explorador,
+    uriPadrao: cidLimpo ? `ipfs://${cidLimpo}` : '',
+    urlBase: URL_BASE,
+  };
+
+  return (
+    <main style={{ maxWidth: 900, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
+      <p><Link to="/">← Voltar ao assistente</Link></p>
+      <h1>Levar para o seu sistema</h1>
+      <p>Aqui você copia um texto pronto para entregar a uma IA de sua escolha.</p>
+      <p>Ela usa esse texto para ligar o seu certificado ao sistema que a equipe está montando, guiando vocês passo a passo.</p>
+
+      <label style={{ display: 'block', marginTop: 16 }}>
+        Endereço do contrato (começa com 0x)
+        <input value={contrato} onChange={(e) => setContrato(e.target.value)} placeholder="0x…"
+          style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} />
+      </label>
+      {!contrato.trim() && <small>Você encontra esse endereço no assistente, depois de publicar o contrato.</small>}
+      {contrato.trim() && !valido && <p role="alert" style={{ color: '#b00020' }}>Endereço inválido: use 0x seguido de 40 letras e números.</p>}
+
+      <label style={{ display: 'block', marginTop: 12 }}>
+        Código (CID) do JSON do certificado (opcional)
+        <input value={cid} onChange={(e) => setCid(e.target.value)} placeholder="bafy…"
+          style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} />
+      </label>
+
+      {VERSOES.map(({ v, titulo }) => {
+        const texto = valido ? gerarPrompt(dados, v) : '';
+        return (
+          <section key={v} style={{ marginTop: 24 }}>
+            <h2>{titulo}</h2>
+            <pre aria-label={`Texto: ${titulo}`} style={{ maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: '#f4f4f4', padding: 12, borderRadius: 6 }}>
+              {texto || 'Preencha um endereço de contrato válido para ver o texto.'}
+            </pre>
+            <button type="button" disabled={!valido} onClick={async () => { await copiar(texto); setCopiado(v); }}>
+              {copiado === v ? 'copiado!' : 'Copiar'}
+            </button>
+          </section>
+        );
+      })}
+    </main>
+  );
+}
