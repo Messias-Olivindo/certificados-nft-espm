@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/c/:path*", "destination": "/index.html" },
+    { "source": "/integracao", "destination": "/index.html" }
+  ]
+}
