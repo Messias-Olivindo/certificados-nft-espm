@@ -1,0 +1,99 @@
+// @vitest-environment node
+// Sem rede: validarEnderecos, Sourcify e gateways com fetch simulado, links. Não chama o Sourcify de verdade.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Endereco } from '../contracts/tipos';
+import artefato from './artefato/certificado.json';
+import { criarCadeia } from './cadeia';
+import { REDE } from './rede';
+import { carregarCompleto } from './referencia';
+
+const c = criarCadeia(REDE);
+const CONTRATO = '0x5FbDB2315678afecb367f032d93F642f64180aa3' as Endereco;
+const A = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8';
+
+describe('h. validarEnderecos', () => {
+  it('recusa inválido, checksum errado, repetido, zero e o contrato, com a linha; normaliza minúsculo; ignora vazia', () => {
+    const texto = [
+      A.toLowerCase(),                              // 1 ok, vira checksum
+      '',                                           // 2 vazia
+      '0x1234',                                     // 3 inválido
+      A,                                            // 4 repetido da 1
+      '0x0000000000000000000000000000000000000000', // 5 zero
+      CONTRATO.toLowerCase(),                       // 6 o contrato
+      '0x70997970c51812dc3a010c7d01b50e0d17dc79C8', // 7 maiúsculas erradas
+      '  0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC  ', // 8 ok com espaço
+    ].join('\r\n');
+    const r = c.validarEnderecos(texto, CONTRATO);
+    expect(r.validos).toEqual([A, '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC']);
+    expect(r.erros.map(e => [e.linha, e.motivo.split(':')[0].split(' (')[0]])).toEqual([
+      [3, 'endereço inválido'],
+      [4, 'repetido'],
+      [5, 'endereço zero'],
+      [6, 'é o endereço do próprio contrato, não de um membro'],
+      [7, 'as maiúsculas e minúsculas não conferem'],
+    ]);
+    expect(r.erros[1].motivo).toBe('repetido (já está na linha 1)');
+  });
+
+  it('sem contrato informado, o endereço do contrato passa', () => {
+    expect(c.validarEnderecos(CONTRATO).validos).toEqual([CONTRATO]);
+  });
+});
+
+describe('i. verificarSourcify (fetch simulado)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const resposta = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
+
+  it('202 + job com match → verificado, com o corpo certo', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(resposta(202, { verificationId: 'abc' }))
+      .mockResolvedValueOnce(resposta(200, { isJobCompleted: true, contract: { match: 'exact_match' } }));
+    vi.stubGlobal('fetch', f);
+    expect(await c.verificarSourcify(CONTRATO)).toBe('verificado');
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe(`https://sourcify.dev/server/v2/verify/11155111/${CONTRATO}`);
+    const corpo = JSON.parse(init.body);
+    expect(corpo.contractIdentifier).toBe('contracts/Certificado.sol:Certificado');
+    expect(corpo.compilerVersion).toBe('0.8.34+commit.80d5c536');
+    expect(corpo.stdJsonInput).toEqual(artefato.solcInput);
+    expect(f.mock.calls[1][0]).toBe('https://sourcify.dev/server/v2/verify/abc');
+  });
+
+  it('409 → ja-verificado; job com erro → falhou; erro de rede → falhou sem exceção', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(409, { customCode: 'already_verified' })));
+    expect(await c.verificarSourcify(CONTRATO)).toBe('ja-verificado');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(resposta(202, { verificationId: 'x' }))
+      .mockResolvedValueOnce(resposta(200, { isJobCompleted: true, contract: { match: null }, error: { customCode: 'no_match' } })));
+    expect(await c.verificarSourcify(CONTRATO)).toBe('falhou');
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    expect(await c.verificarSourcify(CONTRATO)).toBe('falhou');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(500, {})));
+    expect(await c.verificarSourcify(CONTRATO)).toBe('falhou');
+  });
+});
+
+describe('i. linkRemix e linkExplorador', () => {
+  it('linkRemix: fonte em base64 (UTF-8) e versão/evm do artefato', async () => {
+    await carregarCompleto();
+    const link = c.linkRemix(CONTRATO);
+    const m = /^https:\/\/remix\.ethereum\.org\/#code=([A-Za-z0-9+/=]+)&version=soljson-v0\.8\.34\+commit\.80d5c536\.js&evmVersion=cancun&optimize=false$/.exec(link);
+    expect(m).not.toBeNull();
+    const fonte = new TextDecoder().decode(Uint8Array.from(atob(m![1]), ch => ch.charCodeAt(0)));
+    expect(fonte).toBe(artefato.solcInput.sources['contracts/Certificado.sol'].content);
+  });
+
+  it('linkExplorador usa o explorador da entrada de rede', () => {
+    expect(c.linkExplorador(CONTRATO, 'address')).toBe(`https://sepolia.etherscan.io/address/${CONTRATO}`);
+    expect(c.linkExplorador(CONTRATO, 'token')).toBe(`https://sepolia.etherscan.io/token/${CONTRATO}`);
+    expect(c.linkExplorador(`0x${'ab'.repeat(32)}`, 'tx')).toBe(`https://sepolia.etherscan.io/tx/0x${'ab'.repeat(32)}`);
+  });
+
+  it('REDES_PERMITIDAS: Sepolia com 2+ RPCs, 3 gateways e faucet', () => {
+    expect(REDE.chainId).toBe(11155111);
+    expect(REDE.rpcs.length).toBeGreaterThanOrEqual(2);
+    expect(REDE.gatewaysIpfs).toEqual(['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/']);
+    expect(REDE.faucet).toMatch(/^https:\/\//);
+  });
+});

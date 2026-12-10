@@ -122,6 +122,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
       contas = await w.requestAddresses();
     } catch (e) {
       if (temCodigo(e, 4001)) throw new Error('Você recusou a conexão na MetaMask. Clique em conectar de novo e aceite.', { cause: e });
+      if (temCodigo(e, -32002)) throw new Error('A MetaMask já tem um pedido aberto: clique no ícone da MetaMask no navegador e responda.', { cause: e });
       throw erroLegivel(e);
     }
     if (!contas.length) throw new Error('A MetaMask não liberou nenhuma conta. Desbloqueie a MetaMask e tente de novo.');
