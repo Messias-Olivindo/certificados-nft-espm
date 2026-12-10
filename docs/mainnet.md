@@ -10,11 +10,12 @@
 Hoje o site emite certificados numa rede de testes. Para ir à mainnet, troca-se **uma
 coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
 
-- O tipo `Rede` fica em `src/contracts/tipos.ts`.
-- A entrada da rede de testes é definida pelo T-02, em `src/cadeia/`.
-- Quando este documento foi escrito, esses dois arquivos ainda não existiam neste ramo.
-  Os campos abaixo seguem a especificação da tarefa. Confira os nomes no código antes de
-  trocar.
+- A entrada fica em `src/cadeia/rede.ts`: `export const REDES_PERMITIDAS: Rede[]`, hoje
+  com uma entrada só (Sepolia, `chainId: 11155111`). O site usa
+  `REDE = REDES_PERMITIDAS[0]`.
+- O tipo `Rede` fica em `src/contracts/tipos.ts`, com os campos `chainId`, `nome`, `rpcs`,
+  `explorador`, `gatewaysIpfs` e `faucet`. `faucet` é `string` obrigatória no tipo, então
+  na mainnet ela vira `''` ou o tipo passa a aceitar ausência.
 
 | campo | rede de testes (hoje) | mainnet |
 |---|---|---|
@@ -59,8 +60,8 @@ coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
 2. Messias cria a carteira de mainnet do dono, ele mesmo, fora de qualquer agente. A
    frase-semente fica só com ele.
 3. Carregar ETH real nessa carteira, o suficiente para o deploy e as primeiras emissões.
-4. No código: trocar a entrada `Rede` em `REDES_PERMITIDAS` (`src/cadeia/`) pelos valores
-   da mainnet da tabela acima. Nada mais muda.
+4. No código: trocar a entrada de `REDES_PERMITIDAS` em `src/cadeia/rede.ts` pelos valores
+   da mainnet da tabela acima (é ela que vira `REDE`). Nada mais muda.
 5. Rodar `sol/script/conferir-artefato.sh`: tem que sair `0` (artefato íntegro).
 6. Deploy do contrato pela carteira do dono, com `bytecode` do artefato +
    `abi.encode(endereço do dono)`.
