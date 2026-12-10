@@ -97,7 +97,12 @@ export function Assistente() {
   } else if (semConexao) {
     corpo = <p role="status">Conecte a carteira primeiro. <button type="button" onClick={() => ir(1)}>Ir para o passo 1</button></p>;
   } else if (passo === 3) {
-    corpo = <TelaPublicar {...props} />;
+    corpo = (
+      <>
+        <TelaPublicar {...props} />
+        {estado.contrato && <p><button type="button" onClick={() => ir(4)}>Continuar: emitir com {estado.contrato}</button></p>}
+      </>
+    );
   } else if (passo === 4 && !cidsLiberados) {
     corpo = (
       <>

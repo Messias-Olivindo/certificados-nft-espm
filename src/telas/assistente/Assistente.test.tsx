@@ -94,3 +94,15 @@ it('trava de CIDs do passo 4 diz o destino real; o atalho do passo 3 segue em pu
   await confirmarCids();
   expect(screen.getByRole('button', { name: 'Continuar: publicar o contrato' })).toBeTruthy();
 });
+
+it('depois de publicar, o botão leva ao passo 4', async () => {
+  render(<Assistente />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText('Já tenho os CIDs');
+  fireEvent.click(screen.getByText('Já tenho os CIDs'));
+  await confirmarCids();
+  fireEvent.click(screen.getByRole('button', { name: 'Continuar: publicar o contrato' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Continuar: emitir com 0x/ }));
+  expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
+});
