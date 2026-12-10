@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
@@ -13,11 +14,17 @@ const CONTRATO = ('0x' + '1'.repeat(40)) as Endereco;
 const validarOk = (ms: Endereco[]) => ({ validos: ms, erros: [] });
 const base = { contrato: CONTRATO, cidJson: 'bafyJSON', resultados: [] as ResultadoEmissao[] };
 
+// Faz o papel do Assistente: guarda o estado e pode desmontar/remontar a tela sem perdê-lo.
+function Pai({ inicial, mostrar, spy }: { inicial: typeof base; mostrar: boolean; spy: (p: unknown) => void }) {
+  const [estado, setEstado] = useState(inicial);
+  const atualizar = (p: Partial<typeof base>) => { spy(p); setEstado((e) => ({ ...e, ...p })); };
+  return mostrar ? <TelaEmitir estado={estado} atualizar={atualizar} /> : null;
+}
 function montar(estado = base) {
   const atualizar = vi.fn();
-  render(<TelaEmitir estado={estado} atualizar={atualizar} />);
+  const r = render(<Pai inicial={estado} mostrar spy={atualizar} />);
   fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'qualquer' } });
-  return atualizar;
+  return Object.assign(atualizar, { mostrar: (v: boolean) => r.rerender(<Pai inicial={estado} mostrar={v} spy={atualizar} />) });
 }
 const botao = () => screen.getByRole('button', { name: /^Emit(ir|indo)/ }) as HTMLButtonElement;
 const resolvido = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); };
@@ -125,4 +132,20 @@ it('envio interrompido (resultados com pendente): avisa e só libera depois da c
   expect(botao().disabled).toBe(true);
   fireEvent.click(screen.getByRole('checkbox'));
   expect(botao().disabled).toBe(false);
+});
+
+it('D1: trocar de passo no meio do envio e voltar: sem "interrompido", botões travados; ao fim mostra emitido', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  let fim!: () => void;
+  m.emitir.mockImplementation((_c, ms: Endereco[]) => new Promise((r) => { fim = () => r(ms.map((membro) => ({ membro, status: 'emitido', tokenId: 0n, txHash: '0xa' }))); }));
+  const t = montar();
+  fireEvent.click(botao());
+  t.mostrar(false); // o Assistente desmonta ao trocar de passo
+  t.mostrar(true);
+  expect(screen.queryByText(/um envio foi interrompido/i)).toBeNull();
+  expect(botao().disabled).toBe(true);
+  await act(async () => fim());
+  expect(screen.queryByText(/um envio foi interrompido/i)).toBeNull();
+  expect(screen.getAllByText(/emitido ✓/)).toHaveLength(2);
+  expect(screen.queryByText(/falhou/)).toBeNull();
 });

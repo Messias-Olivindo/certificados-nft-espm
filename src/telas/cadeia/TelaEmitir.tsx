@@ -18,7 +18,9 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   const contrato = estado.contrato;
   const [texto, setTexto] = useState('');
   const [cidBruto, setCidBruto] = useState(estado.cidJson ?? '');
-  const [linhas, setLinhas] = useState<ResultadoEmissao[]>(() => (estado.resultados.length ? estado.resultados : lerEnvio(contrato)));
+  // Linhas vêm do estado do assistente (o envio segue rodando se esta tela desmontar); o localStorage só cobre o recarregar da aba.
+  const [recuperados] = useState(() => lerEnvio(contrato));
+  const linhas = estado.resultados.length ? estado.resultados : recuperados;
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const enviandoRef = useRef(false); // duplo clique no mesmo tick: o estado ainda não atualizou
@@ -39,7 +41,7 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
     setEnviando(true);
     setAviso(null);
     let atual = mesclar(base, alvos.map((membro) => ({ membro, status: 'pendente' as const })));
-    const publicar = () => { setLinhas(atual); atualizar({ resultados: atual }); guardarEnvio(contrato, atual); };
+    const publicar = () => { atualizar({ resultados: atual }); guardarEnvio(contrato, atual); };
     publicar();
     let encerrado = false;
     let finais: ResultadoEmissao[] = [];
@@ -68,7 +70,6 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
 
   function confirmarInterrupcao() {
     const fechado = linhas.map((r): ResultadoEmissao => (r.status === 'pendente' || ehIncerto(r) ? { membro: r.membro, status: 'falhou', erro: 'envio interrompido: conferido no passo 5', txHash: r.txHash } : r));
-    setLinhas(fechado);
     atualizar({ resultados: fechado });
     if (contrato) guardarEnvio(contrato, fechado);
   }
