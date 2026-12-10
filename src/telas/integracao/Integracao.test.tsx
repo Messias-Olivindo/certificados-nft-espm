@@ -1,6 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+vi.mock('../../cadeia/rede', async (orig) => {
+  const m = await orig<typeof import('../../cadeia/rede')>();
+  return { ...m, REDE: { ...m.REDE, chainId: 4242 } };
+});
 import { Integracao } from './Integracao';
 
 afterEach(cleanup);
@@ -53,4 +58,9 @@ it('checksum: caixa trocada é recusada; correto, minúsculo e maiúsculo passam
     monta(`/integracao?contrato=${ok}`);
     expect(botoes().every((b) => !b.disabled)).toBe(true);
   }
+});
+
+it('o chainId do prompt vem de REDE, não de constante', () => {
+  monta(`/integracao?contrato=${C}`);
+  expect(screen.getAllByLabelText(/^Texto:/).every((p) => p.textContent!.includes('chainId 4242'))).toBe(true);
 });

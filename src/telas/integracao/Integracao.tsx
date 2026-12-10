@@ -3,7 +3,7 @@ import { isAddress } from 'viem';
 import { Link, useSearchParams } from 'react-router-dom';
 import { REDE } from '../../cadeia/rede';
 import type { Endereco } from '../../contracts/tipos';
-import { CHAIN_ID, URL_BASE } from '../../prompt/constantes';
+import { URL_BASE } from '../../prompt/constantes';
 import { CID_VALIDO } from '../../prompt/cid';
 import { gerarPrompt, type VersaoPrompt } from '../../prompt/gerarPrompt';
 
@@ -43,7 +43,7 @@ export function Integracao() {
   const cidOk = !cidLimpo || CID_VALIDO.test(cidLimpo);
   const dados = {
     contrato: contrato.trim() as Endereco,
-    chainId: CHAIN_ID,
+    chainId: REDE.chainId,
     rpc: REDE.rpcs[0],
     explorador: REDE.explorador,
     uriPadrao: cidLimpo ? `ipfs://${cidLimpo}` : '',
