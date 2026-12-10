@@ -27,4 +27,12 @@ for campo in bytecode deployedBytecode; do
     falhou=1
   fi
 done
+
+# A fonte embutida no artefato tem que ser o .sol do repositório, byte a byte.
+if jq -j --arg k "$K" '.solcInput.sources[$k].content' "$ART" | cmp -s - "$SOL_DIR/src/Certificado.sol"; then
+  echo "fonte: igual"
+else
+  echo "fonte: DIFERENTE ($K no artefato x sol/src/Certificado.sol)"
+  falhou=1
+fi
 exit $falhou

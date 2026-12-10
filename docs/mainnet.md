@@ -53,6 +53,13 @@ coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
    meio de uma emissão. Para mainnet, prefira um provedor com contrato.
 6. **Phishing de frase-semente.** Ninguém legítimo pede a frase-semente: nem o site, nem
    o suporte, nem um "verificador". Quem pede a frase quer a chave do dono.
+7. **`renounceOwnership` e `transferOwnership` existem no contrato.** Vêm do `Ownable`
+   do OpenZeppelin 5, que o contrato herda. O site não chama nenhuma das duas, mas
+   qualquer carteira com a chave do dono consegue chamar direto no contrato.
+   - **Renunciar** deixa o contrato sem dono: ninguém nunca mais emite certificado nele.
+     Não tem volta.
+   - **Transferir para um endereço errado** (erro de digitação, carteira sem chave) passa
+     o poder de emitir para esse endereço. Não tem volta sem a chave dele.
 
 ## Passo a passo da troca (não executado)
 
