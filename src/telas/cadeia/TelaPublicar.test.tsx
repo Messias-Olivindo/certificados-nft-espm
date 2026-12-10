@@ -29,7 +29,7 @@ it('dois cliques publicam UMA vez; recusa devolve o botão com mensagem em portu
   expect(m.publicar).toHaveBeenCalledTimes(1);
   expect(botao().disabled).toBe(true);
   await act(async () => rejeitar(Object.assign(new Error('x'), { code: 4001 })));
-  expect(screen.getByText(/Você recusou na MetaMask. Nada foi publicado/)).toBeTruthy();
+  expect(screen.getByText(/Você recusou o pedido na MetaMask. Nada foi publicado/)).toBeTruthy();
   expect(botao().disabled).toBe(false);
 });
 

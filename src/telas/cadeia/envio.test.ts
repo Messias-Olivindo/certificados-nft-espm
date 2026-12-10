@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
-import { aplicarFalhas, ehRecusa, guardarEnvio, lerEnvio } from './envio';
+import { SITUACAO_DESCONHECIDA, aplicarFalhas, ehRecusa, mensagemErro, guardarEnvio, lerEnvio } from './envio';
 
 const [A, B, C] = ['0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)] as Endereco[];
 const ok = (membro: Endereco, id: bigint): ResultadoEmissao => ({ membro, status: 'emitido', tokenId: id, txHash: '0xdef' });
@@ -15,6 +15,12 @@ describe('aplicarFalhas', () => {
     const out = aplicarFalhas(rs, [A, B, C]);
     expect(out.map((r) => r.status)).toEqual(['emitido', 'falhou', 'falhou']);
     expect(out.slice(1).map((r) => r.erro)).toEqual(['não enviado', 'não enviado']);
+  });
+  it('D3: pendente COM txHash vira "situação desconhecida" (guarda a tx); sem txHash continua "não enviado"', () => {
+    const rs: ResultadoEmissao[] = [{ membro: A, status: 'pendente', txHash: '0xabc' }, { membro: B, status: 'pendente' }];
+    const out = aplicarFalhas(rs, [A, B]);
+    expect(out[0]).toEqual({ membro: A, status: 'falhou', txHash: '0xabc', erro: SITUACAO_DESCONHECIDA });
+    expect(out[1]).toEqual({ membro: B, status: 'falhou', erro: 'não enviado' });
   });
   it('não mexe em quem já emitiu nem reenvia', () => {
     expect(aplicarFalhas([ok(A, 0n)], [A])[0]).toEqual(ok(A, 0n));
@@ -34,4 +40,17 @@ it('guarda e lê o envio (bigint ida e volta), só para o mesmo contrato', () =>
   expect(lerEnvio(A)[0].tokenId).toBe(7n);
   expect(lerEnvio(A)[1].status).toBe('pendente');
   expect(lerEnvio(C)).toEqual([]);
+});
+
+describe('mensagemErro', () => {
+  it('traduz por tipo e nunca mostra o texto cru', () => {
+    const cru = 'MetaMask Tx Signature: boom internal';
+    expect(mensagemErro(new Error(cru))).not.toContain('boom');
+    expect(mensagemErro(new Error('Failed to fetch'))).toContain('Não consegui falar com a rede. Tente de novo.');
+    expect(mensagemErro({ code: 4001 }, true)).toContain('Você recusou o pedido na MetaMask.');
+    expect(mensagemErro(new Error(cru), true)).not.toContain('boom');
+  });
+  it('não afirma que quem não aparece como emitido não foi enviado', () => {
+    expect(mensagemErro(new Error('x'))).not.toContain('Quem não aparece como');
+  });
 });

@@ -53,7 +53,7 @@ it('(b) recusa no 2º: o 2º e o 3º ficam falhou "não enviado" e a mensagem di
   await resolvido();
   const ultimo = atualizar.mock.calls.at(-1)![0].resultados as ResultadoEmissao[];
   expect(ultimo.map((r) => [r.status, r.erro])).toEqual([['emitido', undefined], ['falhou', 'não enviado'], ['falhou', 'não enviado']]);
-  expect(screen.getByText(/você recusou na MetaMask: os demais não foram enviados/i)).toBeTruthy();
+  expect(screen.getByText(/você recusou o pedido na MetaMask: os demais não foram enviados/i)).toBeTruthy();
 });
 
 it('(c) qualquer erro de validação: mostra o erro, Emitir desabilitado, emitir nunca chamado', () => {
@@ -75,6 +75,24 @@ it('com erro na lista: mostra os válidos com contagem, Emitir desabilitado, emi
   expect(botao().disabled).toBe(true);
   fireEvent.click(botao());
   expect(m.emitir).not.toHaveBeenCalled();
+});
+
+it('D3: pendente com txHash vira "situação desconhecida", fica fora do "tentar de novo" e exige a caixa', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  m.emitir.mockImplementation(async (_c, ms: Endereco[], _u, prog: (r: ResultadoEmissao) => void) => {
+    prog({ membro: ms[0], status: 'pendente', txHash: '0xno-ar' });
+    throw new Error('Failed to fetch');
+  });
+  montar();
+  fireEvent.click(botao());
+  await resolvido();
+  expect(screen.getByText(/situação desconhecida: confira a transação no Etherscan/)).toBeTruthy();
+  expect(screen.getByText(/falhou: não enviado/)).toBeTruthy(); // o B nunca saiu
+  expect(screen.getByRole('button', { name: /Tentar de novo só os que falharam \(1\)/ })).toBeTruthy(); // só o B
+  expect(screen.getByText(/um envio foi interrompido/i)).toBeTruthy();
+  expect(botao().disabled).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(botao().disabled).toBe(false);
 });
 
 it('zero endereços e CID vazio desabilitam', () => {

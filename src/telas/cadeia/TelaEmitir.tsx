@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { cadeia } from '../../cadeia';
 import type { Endereco, ResultadoEmissao, StatusEmissao } from '../../contracts/tipos';
-import { aplicarFalhas, guardarEnvio, lerEnvio, mensagemErro, mesclar } from './envio';
+import { aplicarFalhas, ehIncerto, guardarEnvio, lerEnvio, mensagemErro, mesclar } from './envio';
 import type { PropsTela } from './props';
 
 const ROTULO: Record<StatusEmissao, string> = {
@@ -19,7 +19,6 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   const [texto, setTexto] = useState('');
   const [cidBruto, setCidBruto] = useState(estado.cidJson ?? '');
   const [linhas, setLinhas] = useState<ResultadoEmissao[]>(() => (estado.resultados.length ? estado.resultados : lerEnvio(contrato)));
-  const [interrompido, setInterrompido] = useState(() => linhas.some((r) => r.status === 'pendente'));
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const enviandoRef = useRef(false); // duplo clique no mesmo tick: o estado ainda não atualizou
@@ -27,9 +26,11 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   const cidOk = /^[A-Za-z0-9]+$/.test(cid);
   const v = useMemo(() => cadeia.validarEnderecos(texto, contrato), [texto, contrato]);
 
+  // pendente sem envio rodando, ou tx de situação desconhecida: o aluno confere antes de emitir de novo
+  const interrompido = !enviando && !envioEmCurso.ativo && linhas.some((r) => r.status === 'pendente' || ehIncerto(r));
   const bloqueado = enviando || envioEmCurso.ativo || interrompido || linhas.some((r) => r.status === 'pendente');
   const podeEmitir = !!contrato && v.erros.length === 0 && v.validos.length > 0 && cidOk && !bloqueado;
-  const falhados = linhas.filter((r) => r.status === 'falhou').map((r) => r.membro);
+  const falhados = linhas.filter((r) => r.status === 'falhou' && !ehIncerto(r)).map((r) => r.membro);
 
   async function executar(alvos: Endereco[], base: ResultadoEmissao[]) {
     if (enviandoRef.current || !contrato || alvos.length === 0 || !cidOk) return;
@@ -66,11 +67,10 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   }
 
   function confirmarInterrupcao() {
-    const fechado = linhas.map((r): ResultadoEmissao => (r.status === 'pendente' ? { membro: r.membro, status: 'falhou', erro: 'envio interrompido: conferido no passo 5' } : r));
+    const fechado = linhas.map((r): ResultadoEmissao => (r.status === 'pendente' || ehIncerto(r) ? { membro: r.membro, status: 'falhou', erro: 'envio interrompido: conferido no passo 5', txHash: r.txHash } : r));
     setLinhas(fechado);
     atualizar({ resultados: fechado });
     if (contrato) guardarEnvio(contrato, fechado);
-    setInterrompido(false);
   }
 
   if (!contrato) return <section><h2>Emitir certificados</h2><p>Antes, publique o contrato (passo anterior) ou informe o endereço de um contrato seu.</p></section>;
