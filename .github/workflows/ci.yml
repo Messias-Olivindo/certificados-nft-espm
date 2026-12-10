@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - uses: foundry-rs/foundry-toolchain@v1 # anvil e forge no PATH: testes de src/cadeia/ rodam contra anvil local
       - run: npm test
       - run: npm run build
         env:
@@ -35,3 +36,14 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      # sol/ chega com o T-01; sem a pasta o job passa vazio.
+      - name: forge test
+        if: hashFiles('sol/foundry.toml') != ''
+        working-directory: sol
+        run: forge soldeer install && forge test
