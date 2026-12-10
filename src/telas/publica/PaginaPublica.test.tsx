@@ -43,6 +43,7 @@ it('image ipfs:// vira <img> pelo gateway; selo verde só depois de reconhecido'
   expect(screen.getByText('Carregando…')).toBeTruthy();
   await waitFor(() => expect(container.querySelector('img.arte')?.getAttribute('src')).toBe('https://gw.test/ipfs/bafyArte'));
   expect(await screen.findByText(/contrato de certificado reconhecido/)).toBeTruthy();
+  expect(await screen.findByText('Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.')).toBeTruthy();
 });
 it('contrato não reconhecido: aviso amarelo, sem selo verde', async () => {
   meta({ name: 'N' });
@@ -50,6 +51,7 @@ it('contrato não reconhecido: aviso amarelo, sem selo verde', async () => {
   abrir(`/c/${C}/1`);
   expect(await screen.findByText(/não reconhecido por este site/)).toBeTruthy();
   expect(screen.queryByText(/✓ contrato/)).toBeNull();
+  expect(screen.queryByText('Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.')).toBeNull();
 });
 it('embed: sem QR nem botões', async () => {
   meta({ name: 'N', image: 'ipfs://bafyArte' });
