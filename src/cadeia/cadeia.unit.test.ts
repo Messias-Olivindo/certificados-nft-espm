@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Endereco } from '../contracts/tipos';
 import artefato from './artefato/certificado.json';
-import { criarCadeia } from './cadeia';
+import { MSG_SOURCIFY_OCUPADO, criarCadeia } from './cadeia';
 import { REDE } from './rede';
 import { carregarCompleto } from './referencia';
 
@@ -71,6 +71,65 @@ describe('i. verificarSourcify (fetch simulado)', () => {
     expect(await c.verificarSourcify(CONTRATO)).toBe('falhou');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(resposta(500, {})));
     expect(await c.verificarSourcify(CONTRATO)).toBe('falhou');
+  });
+});
+
+describe('i. verificarSourcify com 429 (fetch simulado, timers falsos)', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  const r429 = (cabecalho?: string, corpo: unknown = {}) =>
+    new Response(JSON.stringify(corpo), { status: 429, headers: cabecalho ? { 'retry-after': cabecalho } : {} });
+  const ok = (status: number, corpo: unknown) => new Response(JSON.stringify(corpo), { status });
+  const posts = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter(([, init]) => init?.method === 'POST').length;
+
+  async function preparar(...respostas: Response[]) {
+    await carregarCompleto(); // o import dinâmico fora dos timers falsos
+    const f = vi.fn();
+    for (const r of respostas) f.mockResolvedValueOnce(r);
+    vi.stubGlobal('fetch', f);
+    vi.useFakeTimers();
+    return f;
+  }
+
+  it('(a) 429 e depois sucesso → verificado, com o POST chamado 2 vezes', async () => {
+    const f = await preparar(r429('5'), ok(202, { verificationId: 'v' }), ok(200, { isJobCompleted: true, contract: { match: 'exact_match' } }));
+    const c = criarCadeia(REDE);
+    const p = c.verificarSourcify(CONTRATO);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(posts(f)).toBe(1); // respeita o Retry-After de 5 s
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toBe('verificado');
+    expect(posts(f)).toBe(2);
+    expect(c.ultimoErroSourcify()).toBeUndefined();
+  });
+
+  it('(b) 429 duas vezes → falhou com a mensagem legível, sem 3ª chamada', async () => {
+    const f = await preparar(r429(undefined, { retryAfterSeconds: 10 }), r429('10'));
+    const c = criarCadeia(REDE);
+    const p = c.verificarSourcify(CONTRATO);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await p).toBe('falhou');
+    expect(c.ultimoErroSourcify()).toBe('Sourcify ocupado (limite de pedidos); tente de novo em 1 minuto');
+    expect(c.ultimoErroSourcify()).toBe(MSG_SOURCIFY_OCUPADO);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('(c) sem Retry-After nem retryAfterSeconds → espera 60 s; pedido acima de 65 s fica em 65 s', async () => {
+    const f = await preparar(r429(), ok(409, { customCode: 'already_verified' }));
+    const p = criarCadeia(REDE).verificarSourcify(CONTRATO);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(posts(f)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toBe('ja-verificado');
+    expect(posts(f)).toBe(2);
+
+    const g = await preparar(r429('600'), ok(409, {}));
+    const q = criarCadeia(REDE).verificarSourcify(CONTRATO);
+    await vi.advanceTimersByTimeAsync(64_999);
+    expect(posts(g)).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await q).toBe('ja-verificado');
   });
 });
 

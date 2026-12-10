@@ -25,6 +25,17 @@ export const MSG_RECUSADO = 'não enviado: recusado na MetaMask';
 
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
 
+export const MSG_SOURCIFY_OCUPADO = 'Sourcify ocupado (limite de pedidos); tente de novo em 1 minuto';
+
+/** Quanto esperar depois de um 429: header Retry-After ou retryAfterSeconds do corpo; padrão 60 s, teto 65 s. */
+async function esperaDo429(r: Response): Promise<number> {
+  let s = Number(r.headers.get('retry-after'));
+  if (!(s > 0)) {
+    try { s = Number((await r.json() as { retryAfterSeconds?: unknown }).retryAfterSeconds); } catch { s = NaN; }
+  }
+  return Math.min(s > 0 ? s : 60, 65) * 1_000;
+}
+
 function temCodigo(e: unknown, codigo: number): boolean {
   let x: unknown = e;
   for (let i = 0; x && i < 10; i++) {
@@ -52,7 +63,9 @@ function nomeDoErro(e: unknown): string {
   return r.reason ?? r.signature ?? r.raw?.slice(0, 10) ?? 'reverteu sem motivo';
 }
 
-export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
+export type CadeiaReal = Cadeia & { ultimoErroSourcify(): string | undefined };
+
+export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal {
   const chain = defineChain({
     id: rede.chainId,
     name: rede.nome,
@@ -328,32 +341,45 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
     return achados;
   }
 
+  // Último motivo legível de 'falhou' no Sourcify (a interface só devolve o status).
+  let erroSourcify: string | undefined;
+
   async function verificarSourcify(contrato: Endereco): Promise<'verificado' | 'ja-verificado' | 'falhou'> {
+    erroSourcify = undefined;
+    const falhou = (motivo: string) => { erroSourcify = motivo; return 'falhou' as const; };
     try {
       const a = await carregarCompleto();
-      const r = await fetch(`${SOURCIFY}/v2/verify/${rede.chainId}/${contrato}`, {
+      const enviar = () => fetch(`${SOURCIFY}/v2/verify/${rede.chainId}/${contrato}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           stdJsonInput: a.solcInput, compilerVersion: a.solcVersion, contractIdentifier: `${a.sourceName}:${a.contractName}`,
         }),
       });
+      let r = await enviar();
+      // 429: IP compartilhado (rede da escola). Espera o que o Sourcify pede (teto 65 s) e tenta UMA vez mais.
+      if (r.status === 429) {
+        await espera(await esperaDo429(r));
+        r = await enviar();
+        if (r.status === 429) return falhou(MSG_SOURCIFY_OCUPADO);
+      }
       if (r.status === 409) return 'ja-verificado';
-      if (r.status !== 202) return 'falhou';
+      if (r.status !== 202) return falhou(`o Sourcify respondeu HTTP ${r.status}`);
       const { verificationId } = await r.json() as { verificationId: string };
       for (let i = 0; i < 30; i++) {
         const job = await (await fetch(`${SOURCIFY}/v2/verify/${verificationId}`)).json() as {
-          isJobCompleted: boolean; contract?: { match: string | null }; error?: { customCode: string };
+          isJobCompleted: boolean; contract?: { match: string | null }; error?: { customCode: string; message?: string };
         };
         if (job.isJobCompleted) {
           if (job.contract?.match) return 'verificado';
-          return job.error?.customCode === 'already_verified' ? 'ja-verificado' : 'falhou';
+          if (job.error?.customCode === 'already_verified') return 'ja-verificado';
+          return falhou(`o Sourcify não verificou: ${job.error?.message ?? job.error?.customCode ?? 'sem motivo'}`);
         }
         await espera(2_000);
       }
-      return 'falhou';
-    } catch {
-      return 'falhou';
+      return falhou('o Sourcify não terminou a verificação em 1 minuto; tente de novo');
+    } catch (e) {
+      return falhou(`sem conexão com o Sourcify (${e instanceof Error ? e.message : String(e)})`);
     }
   }
 
@@ -390,5 +416,6 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
     verificarSourcify,
     linkRemix,
     linkExplorador,
+    ultimoErroSourcify: () => erroSourcify,
   };
 }
