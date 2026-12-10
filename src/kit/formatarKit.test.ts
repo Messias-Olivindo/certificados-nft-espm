@@ -22,6 +22,11 @@ it('tem os 4 blocos na ordem, e todos os dados', () => {
     'Token 0 · dono ' + D1 + ' · locked: sim', 'Token 1 · dono ' + D2 + ' · locked: sim']) expect(t).toContain(s);
 });
 
+it('bloco 1 traz o dono do kit na linha própria (o endereço também aparece nos tokens, por isso a linha inteira)', () => {
+  const bloco1 = formatarKit(kit).split('2. Arte')[0];
+  expect(bloco1).toContain(`Dono (quem publicou): ${D1}`);
+});
+
 it('trava "NÃO recusou" aparece; sem equipe não quebra o título', () => {
   const t = formatarKit({ ...kit, equipe: '', trava: 'NÃO recusou' });
   expect(t).toContain('NÃO recusou');
