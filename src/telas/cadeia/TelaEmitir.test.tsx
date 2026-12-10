@@ -12,7 +12,9 @@ import { TelaEmitir } from './TelaEmitir';
 const [A, B, C] = ['0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)] as Endereco[];
 const CONTRATO = ('0x' + '1'.repeat(40)) as Endereco;
 const validarOk = (ms: Endereco[]) => ({ validos: ms, erros: [] });
-const base = { contrato: CONTRATO, cidJson: 'bafyJSON', resultados: [] as ResultadoEmissao[] };
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
+const OUTRO_CID = 'bafkreicvhjv5mipe2mk4uiq77tg5ykl7qevnj43ubonhtfj5jcseflxvsm';
+const base = { contrato: CONTRATO, cidJson: CID, resultados: [] as ResultadoEmissao[] };
 
 // Faz o papel do Assistente: guarda o estado e pode desmontar/remontar a tela sem perdê-lo.
 function Pai({ inicial, mostrar, spy }: { inicial: typeof base; mostrar: boolean; spy: (p: unknown) => void }) {
@@ -46,7 +48,7 @@ it('(a) o 2º falha e o 3º emite: tela mostra [emitido, falhou, emitido] e segu
   const ultimo = atualizar.mock.calls.at(-1)![0].resultados as ResultadoEmissao[];
   expect(ultimo.map((r) => r.status)).toEqual(['emitido', 'falhou', 'emitido']);
   expect(screen.getByText(/falhou: sem saldo/)).toBeTruthy();
-  expect(m.emitir.mock.calls[0][2]).toBe('ipfs://bafyJSON');
+  expect(m.emitir.mock.calls[0][2]).toBe(`ipfs://${CID}`);
 });
 
 it('(b) recusa no 2º: o 2º e o 3º ficam falhou "não enviado" e a mensagem diz que recusou', async () => {
@@ -148,4 +150,33 @@ it('D1: trocar de passo no meio do envio e voltar: sem "interrompido", botões t
   expect(screen.queryByText(/um envio foi interrompido/i)).toBeNull();
   expect(screen.getAllByText(/emitido ✓/)).toHaveLength(2);
   expect(screen.queryByText(/falhou/)).toBeNull();
+});
+
+const mudarCid = (v: string) => fireEvent.change(screen.getByLabelText('CID do JSON deste lote'), { target: { value: v } });
+
+it('D4: CID "abc" é recusado (Emitir desabilitado, mensagem de formato)', () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  montar();
+  mudarCid('abc');
+  expect(screen.getByText(/formato inválido/)).toBeTruthy();
+  expect(botao().disabled).toBe(true);
+});
+
+it('D4: CID válido igual ao conferido no passo 2 não pede a caixa', () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  montar();
+  expect(screen.queryByText(/não foi conferido nos gateways/)).toBeNull();
+  expect(botao().disabled).toBe(false);
+});
+
+it('D4: CID válido diferente do conferido pede a caixa; sem marcar não emite, marcada libera', () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  montar();
+  mudarCid(OUTRO_CID);
+  expect(screen.getByText(/Este CID não foi conferido nos gateways: se estiver errado, TODOS os certificados do lote saem com endereço quebrado e isso não tem conserto\./)).toBeTruthy();
+  expect(botao().disabled).toBe(true);
+  fireEvent.click(screen.getByLabelText(/Confirmo que abri esse CID e funciona/));
+  expect(botao().disabled).toBe(false);
+  mudarCid(CID); // volta ao conferido: caixa some
+  expect(screen.queryByText(/não foi conferido nos gateways/)).toBeNull();
 });
