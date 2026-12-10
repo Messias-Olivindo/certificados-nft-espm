@@ -1,5 +1,5 @@
-import { cadeiaMock } from '../contracts/mock';
-import type { Cadeia } from '../contracts/tipos';
+import { criarCadeia, type CadeiaReal } from './cadeia';
+import { REDE } from './rede';
 
-// T-00 = mock; o T-02 troca pela implementação real (viem).
-export const cadeia: Cadeia = cadeiaMock;
+// CadeiaReal = Cadeia + ultimoErroSourcify() (motivo legível quando verificarSourcify devolve 'falhou').
+export const cadeia: CadeiaReal = criarCadeia(REDE);
