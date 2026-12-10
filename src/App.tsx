@@ -1,3 +1,4 @@
+// QA T-00 B2: comentario de 1 linha
 import { Route, Routes } from 'react-router-dom';
 import { Assistente } from './telas/assistente/Assistente';
 import { Integracao } from './telas/integracao/Integracao';
