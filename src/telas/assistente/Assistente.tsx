@@ -21,15 +21,18 @@ function AtalhoContrato({ onOk, conectado }: { onOk: (c: Endereco) => void; cone
   const [end, setEnd] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [estranho, setEstranho] = useState<Endereco | null>(null); // contrato que serve, mas não é o de referência: pede confirmação
   const valido = /^0x[0-9a-fA-F]{40}$/.test(end.trim());
 
   async function checar() {
     if (!conectado) { setMsg('Conecte a carteira primeiro.'); return; }
-    setMsg(null); setOcupado(true);
+    setMsg(null); setEstranho(null); setOcupado(true);
     try {
       const c = end.trim() as Endereco;
       const r = await cadeia.checarContrato(c);
-      if (r.ok) onOk(c); else setMsg(r.motivo ?? 'Este contrato não serve para emitir.');
+      if (r.ok && !r.reconhecido) setEstranho(c);
+      else if (r.ok) onOk(c);
+      else setMsg(r.motivo ?? 'Este contrato não serve para emitir.');
     } catch {
       setMsg('Não consegui checar o contrato agora. Tente de novo.');
     } finally { setOcupado(false); }
@@ -40,12 +43,18 @@ function AtalhoContrato({ onOk, conectado }: { onOk: (c: Endereco) => void; cone
       <h3 id="h-ct">Já tenho contrato</h3>
       <p>
         <label htmlFor="end-contrato">Endereço do contrato (começa com 0x)</label>
-        <input id="end-contrato" value={end} onChange={(e) => { setEnd(e.target.value); setMsg(null); }} />
+        <input id="end-contrato" value={end} onChange={(e) => { setEnd(e.target.value); setMsg(null); setEstranho(null); }} />
       </p>
       {!end.trim() && <p role="status">Cole o endereço do contrato.</p>}
       {end && !valido && <p role="status">O endereço tem 42 caracteres e começa com 0x.</p>}
       <button type="button" onClick={checar} disabled={!valido || ocupado}>{ocupado ? 'Checando…' : 'Checar contrato'}</button>
       {msg && <p role="alert">{msg}</p>}
+      {estranho && (
+        <p role="alert">
+          Este contrato não é o de referência deste site (a página pública vai dizer "contrato não reconhecido"). Emitir nele mesmo assim?{' '}
+          <button type="button" onClick={() => onOk(estranho)}>Continuar mesmo assim</button>
+        </p>
+      )}
     </section>
   );
 }
@@ -138,7 +147,7 @@ export function Assistente() {
         </p>
       </nav>
       {corpo}
-      {passo >= 3 && !atalho && (
+      {passo >= 2 && !atalho && (
         <p><button type="button" onClick={() => ir(passo - 1)}>Voltar</button></p>
       )}
     </main>
