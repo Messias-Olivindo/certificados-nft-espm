@@ -90,10 +90,14 @@ describe('i. linkRemix e linkExplorador', () => {
     expect(c.linkExplorador(`0x${'ab'.repeat(32)}`, 'tx')).toBe(`https://sepolia.etherscan.io/tx/0x${'ab'.repeat(32)}`);
   });
 
-  it('REDES_PERMITIDAS: Sepolia com 2+ RPCs, 3 gateways e faucet', () => {
+  it('REDES_PERMITIDAS: Sepolia com 2+ RPCs e faucet', () => {
     expect(REDE.chainId).toBe(11155111);
     expect(REDE.rpcs.length).toBeGreaterThanOrEqual(2);
-    expect(REDE.gatewaysIpfs).toEqual(['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/']);
     expect(REDE.faucet).toMatch(/^https:\/\//);
+  });
+
+  // Obrigatório (spec item 1): lista E ordem fixas, medidas no runner do GitHub Actions; o Frontend tenta nesta ordem.
+  it('REDE.gatewaysIpfs é exatamente pinata, 4everland, ipfs.io, nesta ordem, com /ipfs/ no fim', () => {
+    expect(REDE.gatewaysIpfs).toEqual(['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/']);
   });
 });
