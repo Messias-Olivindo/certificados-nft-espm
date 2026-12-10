@@ -109,7 +109,7 @@ export function Assistente() {
     corpo = (
       <>
         <TelaEmitir {...props} />
-        {estado.contrato && <p><button type="button" onClick={() => ir(5)}>Ver a prova (passo 5)</button></p>}
+        {estado.contrato && <p><button type="button" onClick={() => ir(5)}>Ver a prova e o kit</button></p>}
       </>
     );
   } else {

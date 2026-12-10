@@ -41,7 +41,7 @@ const naProva = async () => {
   expect(screen.getByText('Prova', { selector: 'li' }).getAttribute('aria-current')).toBe('step');
 };
 
-const BOTAO = 'Ver a prova (passo 5)';
+const BOTAO = 'Ver a prova e o kit';
 
 it('depois de emitir, o botão leva à Prova + kit', async () => {
   await irAoPasso4();
