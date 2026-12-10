@@ -3,13 +3,14 @@
 // com as contas públicas do anvil destravadas (nenhuma chave em arquivo).
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getAddress, toHex, type EIP1193Provider } from 'viem';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createPublicClient, custom, getAddress, toHex, type EIP1193Provider } from 'viem';
 import type { Cadeia, Endereco, Hash, Rede, ResultadoEmissao } from '../contracts/tipos';
 import { deployedBytecode } from './artefato/certificado.json';
 import osaka from './fixtures/runtime-osaka.json';
-import { GAS_POR_EMISSAO, MSG_PENDENTE, MSG_RECUSADO, criarCadeia } from './cadeia';
+import { GAS_POR_EMISSAO, MSG_PENDENTE, MSG_RECUSADO, MSG_SEM_TRANSFER, criarCadeia } from './cadeia';
 import { REDE } from './rede';
+import { ABI } from './referencia';
 
 const temAnvil = spawnSync('anvil', ['--version']).status === 0;
 if (!temAnvil) process.stderr.write('[cadeia.test] anvil não está no PATH: suíte pulada (o CI ainda não tem Foundry; pedido ao DevOps).\n');
@@ -157,9 +158,10 @@ describe.skipIf(!temAnvil)('cadeia contra anvil (chainId 11155111)', () => {
     const progresso: ResultadoEmissao[] = [];
     const r = await c.emitir(contrato, [a, a.toLowerCase() as Endereco, b], URI, x => progresso.push(x));
     expect(await nonce(url, dono)).toBe(antes + 1);
-    expect(r).toHaveLength(2);
+    expect(r).toHaveLength(3); // um resultado por entrada (T02-17)
     expect(r[0]).toMatchObject({ membro: a, status: 'emitido', tokenId: 1n });
-    expect(r[1]).toEqual({ membro: b, status: 'pulado-ja-tem' });
+    expect(r[1]).toEqual({ membro: a, status: 'pulado-ja-tem' });
+    expect(r[2]).toEqual({ membro: b, status: 'pulado-ja-tem' });
     expect(progresso).toEqual(r);
     const recibo = await rpc(url, 'eth_getTransactionReceipt', [r[0].txHash]) as { gasUsed: string };
     expect(BigInt(recibo.gasUsed)).toBeLessThan(GAS_POR_EMISSAO); // gás fixo do estimar cobre uma emissão real
@@ -262,5 +264,114 @@ describe.skipIf(!temAnvil)('f. mesma camada com OUTRA entrada de rede (anvil 313
     // a carteira na Sepolia é recusada por esta entrada
     await expect(criarCadeia(rede, carteiraFalsa(url, contas[0], 31337, { chainIdInicial: 11155111, recusarTroca: true }).provedor).conectar())
       .rejects.toThrow('só funciona na Anvil');
+  });
+});
+
+describe.skipIf(!temAnvil)('volta 2: substituída na MetaMask, duas abas, repetido no relato (anvil próprio)', () => {
+  let url: string;
+  let proc: ChildProcess;
+  let rede: Rede;
+  let contas: Endereco[];
+  let contrato: Endereco;
+  let carteira: ReturnType<typeof carteiraFalsa>;
+  const saldo = async (m: Endereco) =>
+    BigInt(await rpc(url, 'eth_call', [{ to: contrato, data: `0x70a08231${m.slice(2).toLowerCase().padStart(64, '0')}` }, 'latest']) as string);
+  const nova = async () => { const x = criarCadeia(rede, carteira.provedor); await x.conectar(); return x; };
+
+  beforeAll(async () => {
+    ({ url, proc } = await subirAnvil(11155111));
+    rede = { ...REDE, rpcs: [url] };
+    contas = ((await rpc(url, 'eth_accounts')) as string[]).map(a => getAddress(a));
+    carteira = carteiraFalsa(url, contas[0], rede.chainId);
+    ({ contrato } = await (await nova()).publicar());
+  }, 30_000);
+  afterAll(() => { proc?.kill(); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('D1. tx cancelada na MetaMask (substituta de 0 ETH, mesma nonce) → falhou com o hash minerado; a lista segue', async () => {
+    const [m1, m2] = [contas[1], contas[2]];
+    const fetchReal = globalThis.fetch;
+    let original: Hash | undefined;
+    let substituta: Hash | undefined;
+    let trocou = false;
+    // "Cancelar" da MetaMask: a safeMint fica no mempool; quando o viem a vê pendente, entra uma de 0 ETH para si
+    // mesma com a mesma nonce e gás maior, e só ela é minerada.
+    vi.stubGlobal('fetch', async (u: string, init?: RequestInit) => {
+      const resp = await fetchReal(u, init);
+      if (original && !trocou && String(init?.body).includes('eth_getTransactionByHash') && String(init?.body).includes(original)) {
+        trocou = true;
+        const tx = await rpc(url, 'eth_getTransactionByHash', [original]) as { nonce: string; maxFeePerGas: string; maxPriorityFeePerGas: string };
+        substituta = await rpc(url, 'eth_sendTransaction', [{
+          from: contas[0], to: contas[0], value: '0x0', nonce: tx.nonce,
+          maxFeePerGas: toHex(BigInt(tx.maxFeePerGas) * 2n), maxPriorityFeePerGas: toHex(BigInt(tx.maxPriorityFeePerGas) * 2n),
+        }]) as Hash;
+        await rpc(url, 'evm_mine');
+        await rpc(url, 'evm_setAutomine', [true]);
+      }
+      return resp;
+    });
+    const envios = carteira.envios.length;
+    const provedorOriginal = carteira.provedor.request.bind(carteira.provedor);
+    const espiao = {
+      async request(a: { method: string; params?: unknown[] }) {
+        if (a.method === 'eth_sendTransaction' && !original) {
+          await rpc(url, 'evm_setAutomine', [false]);
+          original = await provedorOriginal(a as never) as Hash;
+          return original;
+        }
+        return provedorOriginal(a as never);
+      },
+    } as unknown as EIP1193Provider;
+    const cc = criarCadeia(rede, espiao);
+    await cc.conectar();
+    const r = await cc.emitir(contrato, [m1, m2], 'ipfs://x', () => undefined);
+    expect(substituta).toBeDefined();
+    expect(substituta).not.toBe(original);
+    expect(r[0]).toEqual({ membro: m1, status: 'falhou', txHash: substituta, erro: MSG_SEM_TRANSFER });
+    expect(r[1]).toMatchObject({ membro: m2, status: 'emitido', tokenId: 0n });
+    expect(carteira.envios.length - envios).toBe(2);
+    // pela fila (o nó da carteira): m1 ficou sem certificado
+    const fila = createPublicClient({ transport: custom(espiao) });
+    expect(await fila.readContract({ address: contrato, abi: ABI, functionName: 'balanceOf', args: [m1] })).toBe(0n);
+    expect(await saldo(m2)).toBe(1n);
+  });
+
+  it('D2. duas abas emitindo o mesmo membro ao mesmo tempo (navigator.locks simulado) → 1 emitido, 1 pulado-ja-tem, 1 envio', async () => {
+    let fila: Promise<unknown> = Promise.resolve();
+    const pedidos: string[] = [];
+    const locks = {
+      request: (nome: string, f: () => Promise<unknown>) => {
+        pedidos.push(nome);
+        const vez = fila.then(f);
+        fila = vez.catch(() => undefined);
+        return vez;
+      },
+    };
+    vi.stubGlobal('navigator', { locks });
+    const [abaA, abaB] = [await nova(), await nova()];
+    const envios = carteira.envios.length;
+    const m = contas[3];
+    const [ra, rb] = await Promise.all([
+      abaA.emitir(contrato, [m], 'ipfs://x', () => undefined),
+      abaB.emitir(contrato, [m], 'ipfs://x', () => undefined),
+    ]);
+    expect(pedidos).toEqual(['espm-emitir', 'espm-emitir']);
+    expect([ra[0].status, rb[0].status].sort()).toEqual(['emitido', 'pulado-ja-tem']);
+    expect(carteira.envios.length - envios).toBe(1);
+    expect(await saldo(m)).toBe(1n);
+  });
+
+  it('T02-17. [A, B, A, C] com C já tendo certificado → 4 resultados na ordem, 4 progressos, 2 transações', async () => {
+    const [a, b, cc] = [contas[4], contas[5], contas[6]];
+    const c = await nova();
+    await c.emitir(contrato, [cc], 'ipfs://x', () => undefined);
+    const envios = carteira.envios.length;
+    const progresso: ResultadoEmissao[] = [];
+    const r = await c.emitir(contrato, [a, b, a, cc], 'ipfs://x', x => progresso.push(x));
+    expect(r.map(x => [x.membro, x.status])).toEqual([
+      [a, 'emitido'], [b, 'emitido'], [a, 'pulado-ja-tem'], [cc, 'pulado-ja-tem'],
+    ]);
+    expect(progresso).toEqual(r);
+    expect(carteira.envios.length - envios).toBe(2);
   });
 });

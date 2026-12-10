@@ -1,8 +1,10 @@
 // @vitest-environment node
 // Sem rede: validarEnderecos, Sourcify e gateways com fetch simulado, links. Não chama o Sourcify de verdade.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Endereco } from '../contracts/tipos';
+import type { EIP1193Provider } from 'viem';
+import type { Endereco, ResultadoEmissao } from '../contracts/tipos';
 import artefato from './artefato/certificado.json';
+import { toHex } from 'viem';
 import { MSG_SOURCIFY_OCUPADO, criarCadeia } from './cadeia';
 import { REDE } from './rede';
 import { carregarCompleto } from './referencia';
@@ -158,5 +160,62 @@ describe('i. linkRemix e linkExplorador', () => {
   // Obrigatório (spec item 1): lista E ordem fixas, medidas no runner do GitHub Actions; o Frontend tenta nesta ordem.
   it('REDE.gatewaysIpfs é exatamente pinata, 4everland, ipfs.io, nesta ordem, com /ipfs/ no fim', () => {
     expect(REDE.gatewaysIpfs).toEqual(['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/']);
+  });
+});
+
+describe('P1. RPC público 1 bloco atrás da MetaMask (pub e fila simulados, timers falsos)', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('fila no bloco N+1 com o membro já tendo 1 certificado; pub parado em N com balanceOf 0 → pulado-ja-tem e 0 envios', async () => {
+    const N = 100;
+    const uint = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+    const DONO = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266';
+    const pubMetodos: string[] = [];
+    // pub: nó público parado no bloco N, onde o membro ainda não tem certificado
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const { id, method } = JSON.parse(init.body as string) as { id: number; method: string };
+      pubMetodos.push(method);
+      const result = { eth_blockNumber: toHex(N), eth_call: uint(0), eth_getBalance: '0x0', eth_chainId: '0xaa36a7' }[method];
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    }));
+    // fila: o nó da MetaMask já tem o bloco N+1, com o certificado do membro
+    const envios: unknown[] = [];
+    const provedor = {
+      async request({ method, params }: { method: string; params?: unknown[] }) {
+        switch (method) {
+          case 'eth_requestAccounts': case 'eth_accounts': return [DONO];
+          case 'eth_chainId': return '0xaa36a7';
+          case 'eth_getTransactionCount': return '0x1';
+          case 'eth_blockNumber': return toHex(N + 1);
+          case 'eth_call': return uint(params![1] === toHex(N + 1) ? 1 : 0);
+          case 'eth_sendTransaction': envios.push(params); throw new Error('não devia enviar');
+          default: throw new Error(`inesperado: ${method}`);
+        }
+      },
+    } as unknown as EIP1193Provider;
+    const cadeia = criarCadeia({ ...REDE, rpcs: ['http://pub.atrasado'] }, provedor);
+    await cadeia.conectar();
+    vi.useFakeTimers();
+    const progresso: ResultadoEmissao[] = [];
+    const p = cadeia.emitir(CONTRATO, [A as Endereco], 'ipfs://x', r => progresso.push(r));
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(await p).toEqual([{ membro: A, status: 'pulado-ja-tem' }]);
+    expect(progresso).toHaveLength(1);
+    expect(envios).toHaveLength(0);
+    // esperou o pub 15 s (16 leituras) e, como seguiu atrás, leu o saldo pela fila
+    expect(pubMetodos.filter(m => m === 'eth_blockNumber')).toHaveLength(16);
+    expect(pubMetodos).not.toContain('eth_call');
+  });
+});
+
+describe('linkRemix antes do artefato carregar', () => {
+  it('não lança: devolve vazio e dispara o carregamento', async () => {
+    vi.resetModules(); // referencia.ts novo, sem o artefato carregado
+    const { criarCadeia: nova } = await import('./cadeia');
+    const { fonteCarregada, carregarCompleto: carregar } = await import('./referencia');
+    expect(fonteCarregada()).toBeUndefined();
+    expect(nova(REDE).linkRemix(CONTRATO)).toBe('');
+    await carregar();
+    expect(nova(REDE).linkRemix(CONTRATO)).toMatch(/^https:\/\/remix\.ethereum\.org\/#code=/);
   });
 });

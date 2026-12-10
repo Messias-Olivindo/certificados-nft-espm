@@ -2,7 +2,7 @@ import {
   BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, HttpRequestError, TimeoutError,
   createPublicClient, createWalletClient, custom, defineChain, encodeDeployData, fallback, getAddress,
   getContractAddress, http, isAddress, isAddressEqual, parseEventLogs, toHex, zeroAddress,
-  type EIP1193Provider,
+  type EIP1193Provider, type PublicClient, type Transport,
 } from 'viem';
 import type {
   Cadeia, ChecagemContrato, Endereco, Hash, Rede, ResultadoEmissao, TokenInfo, ValidacaoEnderecos,
@@ -22,6 +22,7 @@ const DESTINOS_TRAVA: Endereco[] = ['0x000000000000000000000000000000000000dEaD'
 
 export const MSG_PENDENTE = 'há uma transação pendente na MetaMask; espere ela confirmar';
 export const MSG_RECUSADO = 'não enviado: recusado na MetaMask';
+export const MSG_SEM_TRANSFER = 'a transação confirmou mas não emitiu (cancelada ou substituída na MetaMask?)';
 
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -232,10 +233,18 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
     return { validos, erros };
   }
 
+  // O RPC público pode estar atrás do nó da MetaMask: espera até 15 s (1 s entre leituras) que ele chegue ao bloco b.
+  async function pubAlcanca(b: bigint): Promise<boolean> {
+    for (let i = 0; i <= 15; i++) {
+      if (i) await espera(1_000);
+      try { if (await pub.getBlockNumber({ cacheTime: 0 }) >= b) return true; } catch { /* nó fora: tenta de novo */ }
+    }
+    return false;
+  }
+
   async function emitirLista(contrato: Endereco, membros: Endereco[], uri: string,
     aoProgredir: (r: ResultadoEmissao) => void): Promise<ResultadoEmissao[]> {
     const { w, conta: c } = await carteiraConferida();
-    const unicos = [...new Map(membros.map(m => [m.toLowerCase(), getAddress(m)])).values()];
     const out: ResultadoEmissao[] = [];
     const fim = (r: ResultadoEmissao) => { out.push(r); aoProgredir(r); };
     // A fila da MetaMask só aparece pelo provedor dela, não pelo RPC público.
@@ -244,31 +253,45 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       fila.getTransactionCount({ address: c, blockTag: 'pending' }),
       fila.getTransactionCount({ address: c, blockTag: 'latest' }),
     ]);
+    // Saldo e simulação no bloco que a MetaMask já viu (P1): um nó público atrasado devolveria balanceOf 0.
+    const b = await fila.getBlockNumber({ cacheTime: 0 });
+    const leitor: PublicClient<Transport, typeof chain> = await pubAlcanca(b) ? pub : fila;
+    const primeiro = new Map<string, ResultadoEmissao>();
     let parar: string | undefined;
-    for (const membro of unicos) {
-      if (parar) { fim({ membro, status: 'falhou', erro: parar }); continue; }
-      let saldo: bigint;
-      try {
-        saldo = await ler(contrato, 'balanceOf', [membro]) as bigint;
-      } catch (e) {
-        fim({ membro, status: 'falhou', erro: `não deu para ler o saldo do membro: ${nomeDoErro(e)}` });
+    for (const entrada of membros) {
+      const membro = getAddress(entrada);
+      // Repetido na lista: nunca gera tx; herda o desfecho da 1ª ocorrência (T02-17).
+      const antes = primeiro.get(membro);
+      if (antes) {
+        fim(antes.status === 'emitido' || antes.status === 'pulado-ja-tem'
+          ? { membro, status: 'pulado-ja-tem' }
+          : { membro, status: antes.status, erro: antes.erro });
         continue;
       }
-      if (saldo > 0n) { fim({ membro, status: 'pulado-ja-tem' }); continue; }
-      if (pendente > confirmado) { fim({ membro, status: 'pendente', erro: MSG_PENDENTE }); continue; }
+      const fim1 = (r: ResultadoEmissao) => { primeiro.set(membro, r); fim(r); };
+      if (parar) { fim1({ membro, status: 'falhou', erro: parar }); continue; }
+      let saldo: bigint;
+      try {
+        saldo = await leitor.readContract({ address: contrato, abi: ABI, functionName: 'balanceOf', args: [membro], blockNumber: b }) as bigint;
+      } catch (e) {
+        fim1({ membro, status: 'falhou', erro: `não deu para ler o saldo do membro: ${nomeDoErro(e)}` });
+        continue;
+      }
+      if (saldo > 0n) { fim1({ membro, status: 'pulado-ja-tem' }); continue; }
+      if (pendente > confirmado) { fim1({ membro, status: 'pendente', erro: MSG_PENDENTE }); continue; }
       const args = [membro, uri] as const;
       try {
-        await pub.simulateContract({ address: contrato, abi: ABI, functionName: 'safeMint', args, account: c });
+        await leitor.simulateContract({ address: contrato, abi: ABI, functionName: 'safeMint', args, account: c, blockNumber: b });
       } catch (e) {
-        fim({ membro, status: 'falhou', erro: `a simulação recusou: ${nomeDoErro(e)}` });
+        fim1({ membro, status: 'falhou', erro: `a simulação recusou: ${nomeDoErro(e)}` });
         continue;
       }
       let hash: Hash;
       try {
         hash = await w.writeContract({ address: contrato, abi: ABI, functionName: 'safeMint', args, account: c, chain });
       } catch (e) {
-        if (temCodigo(e, 4001)) { parar = MSG_RECUSADO; fim({ membro, status: 'falhou', erro: MSG_RECUSADO }); continue; }
-        fim({ membro, status: 'falhou', erro: erroLegivel(e).message });
+        if (temCodigo(e, 4001)) { parar = MSG_RECUSADO; fim1({ membro, status: 'falhou', erro: MSG_RECUSADO }); continue; }
+        fim1({ membro, status: 'falhou', erro: erroLegivel(e).message });
         continue;
       }
       let recibo;
@@ -277,16 +300,18 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       } catch {
         // Sem recibo não dá para saber se emitiu: nada mais é enviado até ela confirmar.
         parar = 'não enviado: a transação anterior ainda não confirmou';
-        fim({ membro, status: 'pendente', txHash: hash, erro: MSG_PENDENTE });
+        fim1({ membro, status: 'pendente', txHash: hash, erro: MSG_PENDENTE });
         continue;
       }
-      if (recibo.status !== 'success') { fim({ membro, status: 'falhou', txHash: hash, erro: 'a transação reverteu na blockchain' }); continue; }
+      hash = recibo.transactionHash; // acelerada/cancelada na MetaMask: guarda o hash que foi minerado
+      if (recibo.status !== 'success') { fim1({ membro, status: 'falhou', txHash: hash, erro: 'a transação reverteu na blockchain' }); continue; }
       const transfer = parseEventLogs({ abi: ABI, logs: recibo.logs, eventName: 'Transfer' })
         .map(l => ({ endereco: l.address, ...(l.args as unknown as { from: Endereco; to: Endereco; tokenId: bigint }) }))
         .find(l => isAddressEqual(l.endereco, contrato) && isAddressEqual(l.from, zeroAddress) && isAddressEqual(l.to, membro));
-      fim(transfer
+      // safeMint sempre emite Transfer: sem ele, a tx confirmada não era o safeMint (cancelada/substituída) (D1).
+      fim1(transfer
         ? { membro, status: 'emitido', tokenId: transfer.tokenId, txHash: hash }
-        : { membro, status: 'emitido', txHash: hash, erro: 'confirmada, mas o recibo não tem o evento Transfer com o id' });
+        : { membro, status: 'falhou', txHash: hash, erro: MSG_SEM_TRANSFER });
     }
     return out;
   }
@@ -387,7 +412,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
     const f = fonteCarregada();
     if (!f) {
       void carregarCompleto().catch(() => undefined);
-      throw new Error('O código do contrato ainda está carregando. Tente de novo em um segundo.');
+      return ''; // ainda carregando: a tela chama no render e não pode quebrar
     }
     const base64 = btoa(String.fromCharCode(...new TextEncoder().encode(f)));
     return `https://remix.ethereum.org/#code=${base64}&version=soljson-v${SOLC_VERSAO}.js&evmVersion=${EVM_VERSAO}&optimize=false`;
@@ -407,7 +432,12 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       // clique duplo na mesma página: a segunda chamada não envia nada
       if (emitindo) throw new Error('Já há uma emissão em andamento nesta página. Espere ela terminar.');
       emitindo = true;
-      try { return await emitirLista(contrato, membros, uri, aoProgredir); } finally { emitindo = false; }
+      try {
+        // outra aba da mesma origem (D2): uma emissão por vez no navegador; sem Web Locks, só a trava da página
+        const rodar = () => emitirLista(contrato, membros, uri, aoProgredir);
+        const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+        return await (locks ? locks.request('espm-emitir', rodar) : rodar());
+      } finally { emitindo = false; }
     },
     lerToken,
     listarTokens,
