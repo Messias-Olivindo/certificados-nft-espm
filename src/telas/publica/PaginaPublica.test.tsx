@@ -5,6 +5,8 @@ import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import { PaginaPublica } from './PaginaPublica';
 
+vi.mock('../../cadeia', async () => ({ cadeia: (await import('../../contracts/mock')).cadeiaMock }));
+
 const C = '0x7a3F000000000000000000000000000000009c21';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); REDE.gatewaysIpfs.length = 0; });
 
