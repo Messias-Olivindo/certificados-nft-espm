@@ -106,3 +106,40 @@ it('depois de publicar, o botão leva ao passo 4', async () => {
   fireEvent.click(await screen.findByRole('button', { name: /^Continuar: emitir com 0x/ }));
   expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
 });
+
+async function checarAtalho(reconhecido: boolean) {
+  const { cadeiaMock } = await import('../../contracts/mock');
+  const spy = vi.spyOn(cadeiaMock, 'checarContrato').mockResolvedValue({ ok: true, reconhecido });
+  localStorage.setItem('espm.assistente.v1', JSON.stringify({ cidArte: CID, cidJson: CID }));
+  render(<Assistente />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText(/Continuar com o contrato/); // conexão pronta
+  fireEvent.click(screen.getByText('Já tenho contrato'));
+  fireEvent.change(screen.getByLabelText(/Endereço do contrato/), { target: { value: CONTRATO } });
+  fireEvent.click(screen.getByText('Checar contrato'));
+  return spy;
+}
+
+it('"Já tenho contrato" não reconhecido: avisa, não segue sozinho; "Continuar mesmo assim" segue', async () => {
+  const spy = await checarAtalho(false);
+  expect((await screen.findByRole('alert')).textContent).toContain('Este contrato não é o de referência deste site');
+  expect(screen.queryByRole('heading', { name: 'Emitir certificados' })).toBeNull();
+  fireEvent.click(screen.getByText('Continuar mesmo assim'));
+  expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
+  spy.mockRestore();
+});
+
+it('"Já tenho contrato" não reconhecido: trocar o endereço limpa o aviso', async () => {
+  const spy = await checarAtalho(false);
+  await screen.findByText('Continuar mesmo assim');
+  fireEvent.change(screen.getByLabelText(/Endereço do contrato/), { target: { value: MEMBRO } });
+  expect(screen.queryByText('Continuar mesmo assim')).toBeNull();
+  spy.mockRestore();
+});
+
+it('"Já tenho contrato" reconhecido: vai direto, sem aviso', async () => {
+  const spy = await checarAtalho(true);
+  expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
+  expect(screen.queryByText('Continuar mesmo assim')).toBeNull();
+  spy.mockRestore();
+});
