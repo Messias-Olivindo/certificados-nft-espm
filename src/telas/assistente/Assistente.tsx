@@ -17,13 +17,14 @@ function AtalhoCids({ onLiberado }: { onLiberado: (a: string, j: string) => void
   return <PainelCids cidArte={arte} setCidArte={setArte} mostrarCampoArte rotuloContinuar="Continuar: publicar o contrato" onLiberado={onLiberado} />;
 }
 
-function AtalhoContrato({ onOk }: { onOk: (c: Endereco) => void }) {
+function AtalhoContrato({ onOk, conectado }: { onOk: (c: Endereco) => void; conectado: boolean }) {
   const [end, setEnd] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const valido = /^0x[0-9a-fA-F]{40}$/.test(end.trim());
 
   async function checar() {
+    if (!conectado) { setMsg('Conecte a carteira primeiro.'); return; }
     setMsg(null); setOcupado(true);
     try {
       const c = end.trim() as Endereco;
@@ -41,6 +42,7 @@ function AtalhoContrato({ onOk }: { onOk: (c: Endereco) => void }) {
         <label htmlFor="end-contrato">Endereço do contrato (começa com 0x)</label>
         <input id="end-contrato" value={end} onChange={(e) => { setEnd(e.target.value); setMsg(null); }} />
       </p>
+      {!end.trim() && <p role="status">Cole o endereço do contrato.</p>}
       {end && !valido && <p role="status">O endereço tem 42 caracteres e começa com 0x.</p>}
       <button type="button" onClick={checar} disabled={!valido || ocupado}>{ocupado ? 'Checando…' : 'Checar contrato'}</button>
       {msg && <p role="alert">{msg}</p>}
@@ -87,7 +89,7 @@ export function Assistente() {
   if (atalho === 'cids') {
     corpo = <AtalhoCids onLiberado={(a, j) => { atualizar({ cidArte: a, cidJson: j }); ir(3); }} />;
   } else if (atalho === 'contrato') {
-    corpo = <AtalhoContrato onOk={irContrato} />;
+    corpo = <AtalhoContrato onOk={irContrato} conectado={!semConexao} />;
   } else if (passo === 1) {
     corpo = <TelaConectar {...props} refazer={refazer} onRefeito={() => setRefazer(false)} onContinuar={() => ir(2)} onContrato={irContrato} />;
   } else if (passo === 2) {

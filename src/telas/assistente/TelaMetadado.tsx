@@ -32,7 +32,7 @@ export function TelaMetadado({ estado, atualizar, onLiberado }: Props) {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: 'certificado.json' });
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 0); // revogar já pode deixar o download vazio em alguns navegadores
   }
 
   return (
