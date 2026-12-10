@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import type { Custo, Endereco } from '../../contracts/tipos';
+import { mensagemErro } from '../../metadado/erros';
 import { abreviar, formatarEth } from '../../metadado/formato';
 import type { EstadoAssistente } from './estado';
 
@@ -35,12 +36,18 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
         return;
       }
       atualizar({ conexao: c });
-      const custo = await cadeia.estimar('publicar');
+      let custo: Custo;
+      try {
+        custo = await cadeia.estimar('publicar');
+      } catch {
+        if (minha === seq.current) setErro('Conectei, mas não consegui calcular o custo. Tente de novo.');
+        return;
+      }
       const achados = await cadeia.recuperarContratos(c.conta).catch(() => []);
       if (minha !== seq.current) return;
       setCusto(custo); setContratos(achados);
     } catch (e) {
-      setErro(`Não consegui conectar. Abra a MetaMask, aceite o pedido e tente de novo. (${e instanceof Error ? e.message : 'erro'})`);
+      setErro(mensagemErro(e));
     } finally {
       if (minha === seq.current) setOcupado(false);
     }
