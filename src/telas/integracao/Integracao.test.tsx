@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest';
 import { Integracao } from './Integracao';
 
 afterEach(cleanup);
-const C = '0x7a3F000000000000000000000000000000009c21';
+const C = '0x7a3F000000000000000000000000000000009C21';
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 const monta = (url: string) => render(<MemoryRouter initialEntries={[url]}><Integracao /></MemoryRouter>);
 
@@ -40,4 +40,17 @@ it('cid com ipfs:// na frente é aceito; CID curto é recusado', () => {
   cleanup();
   monta(`/integracao?contrato=${C}&cid=bafyX`);
   expect(screen.getByText(/CID inválido/)).toBeTruthy();
+});
+
+it('checksum: caixa trocada é recusada; correto, minúsculo e maiúsculo passam', () => {
+  const E = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'; // exemplo do EIP-55
+  const botoes = () => screen.getAllByRole('button', { name: 'Copiar' }) as HTMLButtonElement[];
+  monta(`/integracao?contrato=${E.replace('5aAe', '5AAe')}`);
+  expect(screen.getByText(/erro de digitação/)).toBeTruthy();
+  expect(botoes().every((b) => b.disabled)).toBe(true);
+  for (const ok of [E, E.toLowerCase(), '0x' + E.slice(2).toUpperCase()]) {
+    cleanup();
+    monta(`/integracao?contrato=${ok}`);
+    expect(botoes().every((b) => !b.disabled)).toBe(true);
+  }
 });

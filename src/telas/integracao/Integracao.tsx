@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { isAddress } from 'viem';
 import { Link, useSearchParams } from 'react-router-dom';
 import { REDE } from '../../cadeia/rede';
 import type { Endereco } from '../../contracts/tipos';
@@ -7,6 +8,8 @@ import { CID_VALIDO } from '../../prompt/cid';
 import { gerarPrompt, type VersaoPrompt } from '../../prompt/gerarPrompt';
 
 const ENDERECO = /^0x[0-9a-fA-F]{40}$/;
+// minúsculo ou maiúsculo puro não tem checksum; caixa mista precisa bater (EIP-55)
+const semChecksum = (c: string) => c.slice(2) === c.slice(2).toLowerCase() || c.slice(2) === c.slice(2).toUpperCase();
 
 async function copiar(texto: string) {
   try {
@@ -33,7 +36,9 @@ export function Integracao() {
   const [cid, setCid] = useState(q.get('cid') ?? '');
   const [copiado, setCopiado] = useState<VersaoPrompt | null>(null);
 
-  const valido = ENDERECO.test(contrato.trim());
+  const formatoOk = ENDERECO.test(contrato.trim());
+  const valido = formatoOk && (semChecksum(contrato.trim()) || isAddress(contrato.trim(), { strict: true }));
+  const erroDigitacao = formatoOk && !valido;
   const cidLimpo = cid.trim().replace(/^ipfs:\/\//, '');
   const cidOk = !cidLimpo || CID_VALIDO.test(cidLimpo);
   const dados = {
@@ -58,7 +63,8 @@ export function Integracao() {
           style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} />
       </label>
       {!contrato.trim() && <small>Você encontra esse endereço no assistente, depois de publicar o contrato.</small>}
-      {contrato.trim() && !valido && <p role="alert" style={{ color: '#b00020' }}>Endereço inválido: use 0x seguido de 40 letras e números.</p>}
+      {contrato.trim() && !formatoOk && <p role="alert" style={{ color: '#b00020' }}>Endereço inválido: use 0x seguido de 40 letras e números.</p>}
+      {erroDigitacao && <p role="alert" style={{ color: '#b00020' }}>Endereço com erro de digitação, confira.</p>}
 
       <label style={{ display: 'block', marginTop: 12 }}>
         Código (CID) do JSON do certificado (opcional)
