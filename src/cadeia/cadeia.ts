@@ -64,6 +64,16 @@ function nomeDoErro(e: unknown): string {
   return r.reason ?? r.signature ?? r.raw?.slice(0, 10) ?? 'reverteu sem motivo';
 }
 
+export const MSG_NAO_ACEITA = 'este endereço não aceita certificados (é um contrato ou conta especial)';
+
+/** Motivo em português para a tela: sem URL, JSON do pedido nem hex cru (T02-33/19/14-16). */
+export function traduzirErro(e: unknown, nomeRede: string): string {
+  if (ehRede(e)) return `não deu para falar com a rede ${nomeRede}; tente de novo`;
+  const nome = nomeDoErro(e);
+  if (nome === 'ERC721InvalidReceiver') return MSG_NAO_ACEITA;
+  return nome.startsWith('0x') ? 'o contrato recusou sem dizer o motivo' : nome;
+}
+
 export type CadeiaReal = Cadeia & { ultimoErroSourcify(): string | undefined };
 
 export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal {
@@ -74,9 +84,10 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
     rpcUrls: { default: { http: rede.rpcs } },
     blockExplorers: { default: { name: 'Explorador', url: rede.explorador } },
   });
-  // retryCount 0 no http: RPC fora do ar passa direto para o próximo (o fallback refaz a lista inteira)
+  // retryCount 0 no http: RPC fora do ar passa direto para o próximo (o fallback refaz a lista inteira);
+  // teto de 8 s por RPC: um pendurado não segura a tela (T02-33)
   const pub = createPublicClient({
-    chain, transport: fallback(rede.rpcs.map(u => http(u, { retryCount: 0 }))), pollingInterval: 1_000,
+    chain, transport: fallback(rede.rpcs.map(u => http(u, { retryCount: 0, timeout: 8_000 }))), pollingInterval: 1_000,
   });
   const msgRede = `A MetaMask está em outra rede. Este site só funciona na ${rede.nome}: aceite a troca de rede na MetaMask e clique em conectar de novo.`;
   let conta: Endereco | undefined;
@@ -104,6 +115,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
 
   function erroLegivel(e: unknown): Error {
     if (temCodigo(e, 4001)) return new Error('Você recusou na MetaMask. Nada foi enviado.');
+    if (ehRede(e)) return new Error(traduzirErro(e, rede.nome));
     const texto = e instanceof BaseError ? e.shortMessage : String(e);
     if (/insufficient funds/i.test(e instanceof BaseError ? e.message : texto)) {
       return new Error(`Saldo insuficiente na carteira. Pegue ETH de teste no faucet: ${rede.faucet}`);
@@ -192,7 +204,8 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       return falha(`Não há contrato neste endereço na ${rede.nome}. Confira se copiou o endereço certo.`);
     }
     const tentar = async <T>(f: () => Promise<T>): Promise<T | undefined> => {
-      try { return await f(); } catch (e) { if (recusouNoContrato(e)) return undefined; throw e; }
+      // lixo no endereço (opcode inválido etc.) também é "não tem a função"; só erro de rede sobe (T02-38)
+      try { return await f(); } catch (e) { if (ehRede(e)) throw e; return undefined; }
     };
     const dono = await tentar(() => ler(contrato, 'owner') as Promise<Endereco>);
     if (!dono) return falha('Este contrato não tem a função owner() do padrão da aula: publique o de referência.');
@@ -219,6 +232,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       if (!t) return;
       const erro = (motivo: string) => erros.push({ linha, texto: t, motivo });
       if (!isAddress(t)) {
+        if (t.startsWith('0X')) return erro('endereço deve começar com 0x minúsculo');
         if (isAddress(t.toLowerCase())) return erro('as maiúsculas e minúsculas não conferem (checksum): copie o endereço de novo da MetaMask');
         return erro('endereço inválido: precisa começar com 0x e ter mais 40 letras ou números');
       }
@@ -274,7 +288,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       try {
         saldo = await leitor.readContract({ address: contrato, abi: ABI, functionName: 'balanceOf', args: [membro], blockNumber: b }) as bigint;
       } catch (e) {
-        fim1({ membro, status: 'falhou', erro: `não deu para ler o saldo do membro: ${nomeDoErro(e)}` });
+        fim1({ membro, status: 'falhou', erro: `não deu para ler o saldo do membro: ${traduzirErro(e, rede.nome)}` });
         continue;
       }
       if (saldo > 0n) { fim1({ membro, status: 'pulado-ja-tem' }); continue; }
@@ -283,7 +297,7 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
       try {
         await leitor.simulateContract({ address: contrato, abi: ABI, functionName: 'safeMint', args, account: c, blockNumber: b });
       } catch (e) {
-        fim1({ membro, status: 'falhou', erro: `a simulação recusou: ${nomeDoErro(e)}` });
+        fim1({ membro, status: 'falhou', erro: `a simulação recusou: ${traduzirErro(e, rede.nome)}` });
         continue;
       }
       let hash: Hash;

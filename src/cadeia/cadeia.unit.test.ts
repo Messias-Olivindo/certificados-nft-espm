@@ -4,8 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EIP1193Provider } from 'viem';
 import type { Endereco, ResultadoEmissao } from '../contracts/tipos';
 import artefato from './artefato/certificado.json';
-import { toHex } from 'viem';
-import { MSG_SOURCIFY_OCUPADO, criarCadeia } from './cadeia';
+import {
+  ContractFunctionExecutionError, ContractFunctionRevertedError, HttpRequestError, TimeoutError, encodeErrorResult, toHex,
+} from 'viem';
+import { MSG_NAO_ACEITA, MSG_SOURCIFY_OCUPADO, criarCadeia, traduzirErro } from './cadeia';
+import { ABI } from './referencia';
 import { REDE } from './rede';
 import { carregarCompleto } from './referencia';
 
@@ -217,5 +220,69 @@ describe('linkRemix antes do artefato carregar', () => {
     expect(nova(REDE).linkRemix(CONTRATO)).toBe('');
     await carregar();
     expect(nova(REDE).linkRemix(CONTRATO)).toMatch(/^https:\/\/remix\.ethereum\.org\/#code=/);
+  });
+});
+
+describe('T02-33. RPC pendurado (fetch simulado, timers falsos)', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+  it('o 1º RPC não responde nunca → em 8 s passa para o 2º e a leitura termina', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (url.includes('pendurado')) {
+        return new Promise((_, nao) => init.signal?.addEventListener('abort', () => nao(new DOMException('abortado', 'AbortError'))));
+      }
+      const { id } = JSON.parse(init.body as string) as { id: number };
+      return Promise.resolve(new Response(JSON.stringify({ jsonrpc: '2.0', id, result: '0x' })));
+    }));
+    vi.useFakeTimers();
+    let pronto = false;
+    const p = criarCadeia({ ...REDE, rpcs: ['http://pendurado', 'http://ok'] }).reconhecido(CONTRATO).finally(() => { pronto = true; });
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(pronto).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toBe(false);
+  });
+});
+
+describe('tradução dos erros (sem URL, JSON nem hex cru)', () => {
+  const URL_RPC = 'https://ethereum-sepolia-rpc.publicnode.com';
+  const semVazar = (m: string) => {
+    expect(m).not.toContain('http');
+    expect(m).not.toContain('{');
+    expect(m).not.toMatch(/0x[0-9a-f]/i);
+  };
+
+  it('rede fora → "não deu para falar com a rede Sepolia; tente de novo"', () => {
+    const m = traduzirErro(new HttpRequestError({ url: URL_RPC, body: { method: 'eth_call' }, status: 503 }), 'Sepolia');
+    expect(m).toBe('não deu para falar com a rede Sepolia; tente de novo');
+    semVazar(m);
+  });
+
+  it('timeout → a mesma mensagem de rede', () => {
+    const m = traduzirErro(new TimeoutError({ url: URL_RPC, body: { method: 'eth_call' } }), 'Sepolia');
+    expect(m).toBe('não deu para falar com a rede Sepolia; tente de novo');
+  });
+
+  it('ERC721InvalidReceiver → "este endereço não aceita certificados (é um contrato ou conta especial)"', () => {
+    const data = encodeErrorResult({ abi: ABI, errorName: 'ERC721InvalidReceiver', args: [CONTRATO] });
+    const e = new ContractFunctionExecutionError(new ContractFunctionRevertedError({ abi: ABI, data, functionName: 'safeMint' }),
+      { abi: ABI, functionName: 'safeMint', args: [CONTRATO, 'ipfs://x'], contractAddress: CONTRATO });
+    const m = traduzirErro(e, 'Sepolia');
+    expect(m).toBe(MSG_NAO_ACEITA);
+    expect(m).toBe('este endereço não aceita certificados (é um contrato ou conta especial)');
+    semVazar(m);
+  });
+
+  it('erro fora do ABI (só o seletor) → texto sem hex', () => {
+    const e = new ContractFunctionExecutionError(new ContractFunctionRevertedError({ abi: ABI, data: '0xdeadbeef', functionName: 'safeMint' }),
+      { abi: ABI, functionName: 'safeMint', args: [CONTRATO, 'ipfs://x'], contractAddress: CONTRATO });
+    const m = traduzirErro(e, 'Sepolia');
+    expect(m).toBe('o contrato recusou sem dizer o motivo');
+  });
+
+  it('endereço com 0X maiúsculo → "endereço deve começar com 0x minúsculo", não o motivo de checksum', () => {
+    const r = c.validarEnderecos(`0X${A.slice(2)}`);
+    expect(r.validos).toEqual([]);
+    expect(r.erros).toEqual([{ linha: 1, texto: `0X${A.slice(2)}`, motivo: 'endereço deve começar com 0x minúsculo' }]);
   });
 });

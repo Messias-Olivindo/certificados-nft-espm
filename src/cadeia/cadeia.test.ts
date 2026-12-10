@@ -172,7 +172,7 @@ describe.skipIf(!temAnvil)('cadeia contra anvil (chainId 11155111)', () => {
     // o próprio contrato como membro: não recebe NFT (red team A2.1)
     const segue = await c.emitir(contrato, [contrato, contas[4]], URI, () => undefined);
     expect(segue[0]).toMatchObject({ membro: contrato, status: 'falhou' });
-    expect(segue[0].erro).toMatch(/ERC721InvalidReceiver/);
+    expect(segue[0].erro).toBe('a simulação recusou: este endereço não aceita certificados (é um contrato ou conta especial)');
     expect(segue[1]).toMatchObject({ membro: contas[4], status: 'emitido', tokenId: 2n });
 
     const recusa = carteiraFalsa(url, dono, rede.chainId, { recusarEnvio: n => n === 2 });
@@ -359,6 +359,17 @@ describe.skipIf(!temAnvil)('volta 2: substituída na MetaMask, duas abas, repeti
     expect([ra[0].status, rb[0].status].sort()).toEqual(['emitido', 'pulado-ja-tem']);
     expect(carteira.envios.length - envios).toBe(1);
     expect(await saldo(m)).toBe(1n);
+  });
+
+  it('T02-38. checarContrato com bytecode de lixo (0xfe, opcode inválido) → ok:false com motivo, sem exceção', async () => {
+    const c = await nova();
+    for (const [i, codigo] of ['0xfe', '0x5b5b00fe', '0x6000ff'].entries()) {
+      const lixo = getAddress(`0x00000000000000000000000000000000000f${i}f${i}f`);
+      await rpc(url, 'anvil_setCode', [lixo, codigo]);
+      const r = await c.checarContrato(lixo);
+      expect(r).toMatchObject({ ok: false, reconhecido: false });
+      expect(r.motivo).toMatch(/não tem a função owner\(\)/);
+    }
   });
 
   it('T02-17. [A, B, A, C] com C já tendo certificado → 4 resultados na ordem, 4 progressos, 2 transações', async () => {
