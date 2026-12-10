@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { conferirCids } from '../../metadado/conferirCids';
 import { validarCids } from '../../metadado/validacao';
 import type { ConferenciaCids } from '../../contracts/tipos';
@@ -26,7 +26,7 @@ export function PainelCids({ cidArte, setCidArte, mostrarCampoArte, onLiberado, 
   const v = validarCids(arte, json);
   const valida = guardada && guardada.arte === arte && guardada.json === json ? guardada : null;
   const conf = valida?.conf ?? null;
-  useEffect(() => { if (guardada && !valida) { setGuardada(null); setCaixa(false); } }, [guardada, valida]);
+  if (guardada && !valida) { setGuardada(null); setCaixa(false); } // par mudou: apaga (ajuste de estado durante o render)
 
   async function conferir() {
     setConferindo(true); setGuardada(null); setCaixa(false);

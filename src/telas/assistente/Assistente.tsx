@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cadeia } from '../../cadeia';
 import type { Endereco } from '../../contracts/tipos';
 import { TelaEmitir, TelaProva, TelaPublicar } from '../cadeia';
@@ -10,6 +10,7 @@ import { useEstadoAssistente } from './estado';
 
 const PASSOS = ['Conectar', 'Metadado', 'Publicar', 'Emitir', 'Prova'];
 type Atalho = 'cids' | 'contrato' | null;
+type Eip1193 = { on?: (e: string, f: (...a: unknown[]) => void) => void; removeListener?: (e: string, f: (...a: unknown[]) => void) => void };
 
 function AtalhoCids({ onLiberado }: { onLiberado: (a: string, j: string) => void }) {
   const [arte, setArte] = useState('');
@@ -53,7 +54,25 @@ export function Assistente() {
   const [atalho, setAtalho] = useState<Atalho>(null);
   const ir = (p: number) => { setAtalho(null); setPasso(p); };
   const irContrato = (c: Endereco) => { atualizar({ contrato: c }); ir(4); };
+  const [refazer, setRefazer] = useState(false); // true = TelaConectar tem que refazer a conexão (conta/rede mudou)
   const semConexao = !estado.conexao;
+
+  // Trocar conta ou rede na MetaMask: nada da conta/rede antiga pode sobrar (conexão, contrato, resultados, oferta).
+  useEffect(() => {
+    const eth = (window as unknown as { ethereum?: Eip1193 }).ethereum;
+    if (!eth?.on) return;
+    const aoMudar = (refaz: boolean) => {
+      atualizar({ conexao: undefined, contrato: undefined, resultados: [] });
+      setPasso((p) => (p >= 3 ? 1 : p));
+      setRefazer(refaz);
+    };
+    // lista vazia = carteira desconectada: limpa e espera o aluno clicar em conectar
+    const contas = (c: unknown) => aoMudar(!(Array.isArray(c) && c.length === 0));
+    const rede = () => aoMudar(true);
+    eth.on('accountsChanged', contas);
+    eth.on('chainChanged', rede);
+    return () => { eth.removeListener?.('accountsChanged', contas); eth.removeListener?.('chainChanged', rede); };
+  }, [atualizar]);
   // Trava: sem os dois CIDs conferidos/liberados (guardados só ao liberar), o passo 4 não renderiza.
   const cidsLiberados = !!estado.cidArte && !!estado.cidJson;
   const props = { estado, atualizar };
@@ -70,7 +89,7 @@ export function Assistente() {
   } else if (atalho === 'contrato') {
     corpo = <AtalhoContrato onOk={irContrato} />;
   } else if (passo === 1) {
-    corpo = <TelaConectar {...props} onContinuar={() => ir(2)} onContrato={irContrato} />;
+    corpo = <TelaConectar {...props} refazer={refazer} onRefeito={() => setRefazer(false)} onContinuar={() => ir(2)} onContrato={irContrato} />;
   } else if (passo === 2) {
     corpo = <TelaMetadado {...props} onLiberado={() => ir(3)} />;
   } else if (semConexao) {

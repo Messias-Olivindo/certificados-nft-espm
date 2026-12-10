@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import type { Custo, Endereco } from '../../contracts/tipos';
@@ -10,30 +10,39 @@ interface Props {
   atualizar: (p: Partial<EstadoAssistente>) => void;
   onContinuar: () => void;
   onContrato: (c: Endereco) => void;
+  refazer: boolean;      // conta/rede mudou na MetaMask: conectar de novo
+  onRefeito: () => void;
 }
 
-export function TelaConectar({ estado, atualizar, onContinuar, onContrato }: Props) {
+export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refazer, onRefeito }: Props) {
   const [erro, setErro] = useState<string | null>(null);
   const [custo, setCusto] = useState<Custo | null>(null);
   const [contratos, setContratos] = useState<Endereco[]>([]);
   const [ocupado, setOcupado] = useState(false);
+  const seq = useRef(0); // descarta resposta de uma conexão que já ficou velha (troca de conta no meio)
   const { conexao } = estado;
 
+  useEffect(() => { if (refazer) { onRefeito(); void conectar(); } });
+
   async function conectar() {
-    setErro(null); setOcupado(true);
+    const minha = ++seq.current;
+    setErro(null); setOcupado(true); setCusto(null); setContratos([]);
     try {
       const c = await cadeia.conectar();
+      if (minha !== seq.current) return;
       if (c.chainId !== REDE.chainId) {
         setErro(`Sua carteira está em outra rede. Troque para a ${REDE.nome} e clique de novo.`);
         return;
       }
       atualizar({ conexao: c });
-      setCusto(await cadeia.estimar('publicar'));
-      setContratos(await cadeia.recuperarContratos(c.conta).catch(() => []));
+      const custo = await cadeia.estimar('publicar');
+      const achados = await cadeia.recuperarContratos(c.conta).catch(() => []);
+      if (minha !== seq.current) return;
+      setCusto(custo); setContratos(achados);
     } catch (e) {
       setErro(`Não consegui conectar. Abra a MetaMask, aceite o pedido e tente de novo. (${e instanceof Error ? e.message : 'erro'})`);
     } finally {
-      setOcupado(false);
+      if (minha === seq.current) setOcupado(false);
     }
   }
 
@@ -58,7 +67,7 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato }: Pro
           <a href={REDE.faucet} target="_blank" rel="noreferrer">Pegue SepoliaETH grátis no faucet</a>.
         </p>
       )}
-      {contratos.length > 0 && (
+      {conexao && contratos.length > 0 && (
         <div>
           <p>Encontrei contratos seus de antes:</p>
           {contratos.map((c) => (
