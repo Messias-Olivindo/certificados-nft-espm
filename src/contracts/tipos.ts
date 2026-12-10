@@ -40,7 +40,7 @@ export interface Conexao { conta: Endereco; chainId: number; saldoWei: bigint }
 export interface Custo { custoWei: bigint; faltaWei: bigint }  // faltaWei = 0 se o saldo cobre
 export interface ChecagemContrato {
   ok: boolean;                // dono = conta, supportsInterface(0xb45a3c0e), safeMint simulável
-  reconhecido: boolean;       // bytecode runtime = o de referência
+  reconhecido: boolean;       // runtime sem o metadado CBOR final do solc (formato exato, criterios/T-02.md #4) = deployedBytecode sem CBOR; cobre cancun e osaka
   motivo?: string;            // texto para leigo quando ok=false
 }
 export interface ValidacaoEnderecos { validos: Endereco[]; erros: { linha: number; texto: string; motivo: string }[] }
