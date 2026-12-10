@@ -6,20 +6,22 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createPublicClient, createWalletClient, defineChain, fallback, formatEther, hexToBigInt, http, parseEther, type EIP1193Provider, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import type { Cadeia, Endereco } from '../contracts/tipos';
-import { criarCadeia } from './cadeia';
+import type { Endereco } from '../contracts/tipos';
+import { criarCadeia, type CadeiaReal } from './cadeia';
 import { REDE } from './rede';
 
 const ARQUIVO = process.env.SEPOLIA_CHAVE_ARQUIVO;
-// Membro pedido pelo líder. Medido 10/12: na Sepolia este endereço é conta EIP-7702 (código 0xef0100…, delegado sem
-// onERC721Received), e a simulação do safeMint recusa com ERC721InvalidReceiver (red team A2.2). Troque antes da próxima rodada.
-const MEMBRO = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' as Endereco; // conta pública nº 1 do anvil
+// Caso 7702 (medido 10/12): o 1º membro pedido, 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 (conta pública nº 1 do anvil),
+// na Sepolia é conta EIP-7702 (código 0xef0100…, delegado sem onERC721Received), e a simulação do safeMint recusa com
+// ERC721InvalidReceiver (red team A2.2). Membro atual: endereço novo de `cast wallet new` (só o endereço; a chave não foi
+// guardada), com `cast code` = 0x e nonce 0 na Sepolia em 10/12.
+const MEMBRO = '0x6e90C5A692766b03278A785BE0da42c3b55bA6f3' as Endereco;
 const URI = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 const PISO = parseEther('0.045'); // teto de gasto da rodada: 0,005 de 0,05
 const log = (s: string) => process.stdout.write(`[sepolia] ${s}\n`);
 
 describe.skipIf(!ARQUIVO)('rodada real na Sepolia (carteira de testnet do time)', () => {
-  let c: Cadeia;
+  let c: CadeiaReal;
   let conta: Endereco;
 
   beforeAll(() => {
@@ -80,8 +82,15 @@ describe.skipIf(!ARQUIVO)('rodada real na Sepolia (carteira de testnet do time)'
     });
     expect(await leitor.recuperarContratos(conta)).toContain(contrato);
 
-    const sourcify = await c.verificarSourcify(contrato);
-    log(`sourcify ${sourcify} https://repo.sourcify.dev/${REDE.chainId}/${contrato}`);
+    const fetchReal = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { // só registra o status de cada pedido ao Sourcify (para ver se houve 429)
+      const r = await fetchReal(url, init);
+      log(`sourcify ${init?.method ?? 'GET'} HTTP ${r.status}`);
+      return r;
+    };
+    let sourcify: string;
+    try { sourcify = await c.verificarSourcify(contrato); } finally { globalThis.fetch = fetchReal; }
+    log(`sourcify ${sourcify} ${c.ultimoErroSourcify() ?? ''} https://repo.sourcify.dev/${REDE.chainId}/${contrato}`);
     expect(['verificado', 'ja-verificado']).toContain(sourcify);
   }, 600_000);
 });
