@@ -12,6 +12,10 @@ function lerEquipe(): string {
   try { return localStorage.getItem(CHAVE_EQUIPE) ?? ''; } catch { return ''; }
 }
 
+// Se a tela desmontar com a MetaMask aberta (troca de passo), a publicação segue; isto impede um 2º Publicar ao voltar.
+const publicando = { ativo: false, ouvintes: new Set<() => void>() };
+const mudouPublicando = (ativo: boolean) => { publicando.ativo = ativo; publicando.ouvintes.forEach((f) => f()); };
+
 export function TelaPublicar({ estado, atualizar }: PropsTela) {
   const [equipe, setEquipe] = useState(lerEquipe);
   const [custo, setCusto] = useState<Custo | null>(null);
@@ -20,6 +24,13 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
   const [outro, setOutro] = useState(false); // "publicar outro": única forma de liberar um 2º contrato
   const [erro, setErro] = useState<string | null>(null);
   const enviandoRef = useRef(false);
+  const [, redesenhar] = useState(0);
+  useEffect(() => {
+    const f = () => redesenhar((n) => n + 1);
+    publicando.ouvintes.add(f);
+    return () => { publicando.ouvintes.delete(f); };
+  }, []);
+  const emCurso = enviando || publicando.ativo;
   const contrato = estado.contrato;
   const publicado = !!contrato && !outro;
 
@@ -35,8 +46,9 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
   }
 
   async function publicar() {
-    if (enviandoRef.current || publicado) return;
+    if (enviandoRef.current || publicando.ativo || publicado) return;
     enviandoRef.current = true;
+    mudouPublicando(true);
     setEnviando(true);
     setErro(null);
     try {
@@ -47,6 +59,7 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
       setErro(mensagemErro(e, true));
     } finally {
       enviandoRef.current = false;
+      mudouPublicando(false);
       setEnviando(false);
     }
   }
@@ -74,8 +87,9 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
       ) : (
         <div>
           {outro && <p role="alert">Isto cria um <strong>segundo</strong> contrato. O primeiro ({contrato}) continua existindo, mas o assistente passa a usar o novo.</p>}
-          <button type="button" onClick={() => void publicar()} disabled={enviando}>
-            {enviando ? 'Publicando… confirme na MetaMask' : 'Publicar'}
+          {emCurso && !enviando && <p role="status">Publicação em andamento: confirme ou recuse na MetaMask.</p>}
+          <button type="button" onClick={() => void publicar()} disabled={emCurso}>
+            {emCurso ? 'Publicando… confirme na MetaMask' : 'Publicar'}
           </button>
         </div>
       )}

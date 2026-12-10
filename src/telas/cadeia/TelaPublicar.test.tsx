@@ -33,6 +33,21 @@ it('dois cliques publicam UMA vez; recusa devolve o botão com mensagem em portu
   expect(botao().disabled).toBe(false);
 });
 
+it('D2: trocar de passo com a MetaMask aberta e voltar: botão travado, publicar chamado 1 vez; libera quando acaba', async () => {
+  let rejeitar!: (e: unknown) => void;
+  m.publicar.mockImplementation(() => new Promise((_, rej) => { rejeitar = rej; }));
+  const { unmount } = render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  fireEvent.click(botao());
+  unmount();
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  expect(botao().disabled).toBe(true);
+  expect(screen.getByText(/Publicação em andamento: confirme ou recuse na MetaMask/)).toBeTruthy();
+  fireEvent.click(botao());
+  expect(m.publicar).toHaveBeenCalledTimes(1);
+  await act(async () => rejeitar(Object.assign(new Error('x'), { code: 4001 })));
+  expect(botao().disabled).toBe(false);
+});
+
 it('depois de publicado: mostra endereço, trava o Publicar e só libera por "Publicar outro"', () => {
   render(<TelaPublicar estado={{ contrato: C, resultados: [] }} atualizar={vi.fn()} />);
   expect(screen.getByText(C)).toBeTruthy();
