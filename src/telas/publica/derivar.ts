@@ -3,7 +3,8 @@ import { caminhoIpfs, juntar } from './buscarJson';
 export const SITE = 'https://certificados-espm.vercel.app';
 
 export const contratoValido = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s);
-export const idValido = (s: string) => /^(0|[1-9][0-9]*)$/.test(s);
+// uint256: decimal sem zero à esquerda, até 2^256-1 (acima disso a cadeia nem deveria ser chamada).
+export const idValido = (s: string) => /^(0|[1-9][0-9]{0,77})$/.test(s) && BigInt(s) <= (1n << 256n) - 1n;
 
 export const urlCanonica = (contrato: string, id: string) => `${SITE}/c/${contrato}/${id}`;
 export const trechoIframe = (contrato: string, id: string) =>

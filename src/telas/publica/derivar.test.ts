@@ -23,6 +23,10 @@ it('validação de link', () => {
   expect(contratoValido(C)).toBe(true);
   expect(contratoValido('0x123')).toBe(false);
   expect(idValido('0')).toBe(true);
+  expect(idValido(String((1n << 256n) - 1n))).toBe(true);
+  expect(idValido(String(1n << 256n))).toBe(false);
+  expect(idValido('9'.repeat(80))).toBe(false);
+  expect(idValido('01')).toBe(false);
   expect(['-1', '1.5', '01', '', '1e3', '0x1'].some(idValido)).toBe(false);
 });
 it('trecho e URL canonical trazem contrato e id reais', () => {
