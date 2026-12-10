@@ -12,7 +12,7 @@ import { GAS_POR_EMISSAO, MSG_PENDENTE, MSG_RECUSADO, criarCadeia } from './cade
 import { REDE } from './rede';
 
 const temAnvil = spawnSync('anvil', ['--version']).status === 0;
-if (!temAnvil) console.warn('[cadeia.test] anvil não está no PATH: suíte pulada (o CI ainda não tem Foundry; pedido ao DevOps).');
+if (!temAnvil) process.stderr.write('[cadeia.test] anvil não está no PATH: suíte pulada (o CI ainda não tem Foundry; pedido ao DevOps).\n');
 
 // Contrato falso: declara tudo (devolve 1 para qualquer chamada, inclusive supportsInterface(0xb45a3c0e)),
 // e transferFrom reverte com um erro que não está no ABI (seletor 0xdeadbeef).
