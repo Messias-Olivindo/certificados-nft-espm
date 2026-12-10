@@ -1,7 +1,7 @@
 import {
   BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, HttpRequestError, TimeoutError,
   createPublicClient, createWalletClient, custom, defineChain, encodeDeployData, fallback, getAddress,
-  getContractAddress, http, isAddress, isAddressEqual, parseEventLogs, zeroAddress,
+  getContractAddress, http, isAddress, isAddressEqual, parseEventLogs, toHex, zeroAddress,
   type EIP1193Provider,
 } from 'viem';
 import type {
@@ -12,8 +12,8 @@ import { ABI, EVM_VERSAO, SOLC_VERSAO, bateComReferencia, carregarCompleto, font
 // Doc oficial da API v2 (medida 10/12): https://sourcify.dev/server/api-docs/swagger.json
 // POST /v2/verify/{chainId}/{address} → 202 {verificationId} | 409 already_verified; GET /v2/verify/{id} → {isJobCompleted, contract.match, error}
 const SOURCIFY = 'https://sourcify.dev/server';
-// shortcut: gás fixo por emissão (medido no anvil: ver teste "gás por emissão"), suba se o teste falhar
-const GAS_POR_EMISSAO = 250_000n;
+// shortcut: gás fixo por emissão; medido 190.750 no anvil --hardfork osaka (Sepolia), teste c confere; suba se mudar o contrato
+export const GAS_POR_EMISSAO = 250_000n;
 const LIMITE_TOKENS = 500n;
 // shortcut: só os 200 nonces mais recentes da conta; carteira com mais de 200 tx depois do deploy não acha o contrato (aí: varrer logs)
 const LIMITE_NONCES = 200;
@@ -60,7 +60,10 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
     rpcUrls: { default: { http: rede.rpcs } },
     blockExplorers: { default: { name: 'Explorador', url: rede.explorador } },
   });
-  const pub = createPublicClient({ chain, transport: fallback(rede.rpcs.map(u => http(u))), pollingInterval: 1_000 });
+  // retryCount 0 no http: RPC fora do ar passa direto para o próximo (o fallback refaz a lista inteira)
+  const pub = createPublicClient({
+    chain, transport: fallback(rede.rpcs.map(u => http(u, { retryCount: 0 }))), pollingInterval: 1_000,
+  });
   const msgRede = `A MetaMask está em outra rede. Este site só funciona na ${rede.nome}: aceite a troca de rede na MetaMask e clique em conectar de novo.`;
   let conta: Endereco | undefined;
   let emitindo = false;
@@ -70,7 +73,20 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): Cadeia {
     if (!p) throw new Error('Não achei a MetaMask neste navegador. Use o computador com a extensão MetaMask instalada (como na aula) e recarregue a página.');
     return p;
   }
-  const carteira = () => createWalletClient({ chain, transport: custom(provedorAtual()) });
+  // O viem tira o chainId do eth_sendTransaction de conta JSON-RPC; ele volta aqui, e a MetaMask recusa a tx
+  // se a rede dela for outra (desenho §5).
+  const carteira = () => {
+    const p = provedorAtual();
+    return createWalletClient({
+      chain,
+      transport: custom({
+        request: ({ method, params }) => p.request({
+          method,
+          params: method === 'eth_sendTransaction' ? [{ ...params[0], chainId: toHex(rede.chainId) }] : params,
+        } as Parameters<EIP1193Provider['request']>[0]),
+      }),
+    });
+  };
 
   function erroLegivel(e: unknown): Error {
     if (temCodigo(e, 4001)) return new Error('Você recusou na MetaMask. Nada foi enviado.');
