@@ -147,7 +147,7 @@ export function Assistente() {
         </p>
       </nav>
       {corpo}
-      {passo >= 3 && !atalho && (
+      {passo >= 2 && !atalho && (
         <p><button type="button" onClick={() => ir(passo - 1)}>Voltar</button></p>
       )}
     </main>

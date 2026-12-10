@@ -143,3 +143,12 @@ it('"Já tenho contrato" reconhecido: vai direto, sem aviso', async () => {
   expect(screen.queryByText('Continuar mesmo assim')).toBeNull();
   spy.mockRestore();
 });
+
+it('passo 2 tem Voltar, que leva ao passo 1', async () => {
+  render(<Assistente />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  fireEvent.click(await screen.findByText('Continuar: preparar o certificado'));
+  expect(screen.getByText('Metadado', { selector: 'li' }).getAttribute('aria-current')).toBe('step');
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  expect(screen.getByText('Conectar', { selector: 'li' }).getAttribute('aria-current')).toBe('step');
+});
