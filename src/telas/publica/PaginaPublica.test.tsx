@@ -29,7 +29,9 @@ it('HTML no metadado vira texto; imagem https não carrega', async () => {
   meta({ name: 'N', description: '<img src=x onerror=alert(1)>', image: 'https://evil.test/a.png' });
   const { container } = abrir(`/c/${C}/1`);
   expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeTruthy();
-  expect(container.querySelectorAll('img').length).toBe(1); // só o QR
+  await screen.findByAltText(/QR/i); // QR é assíncrono; espera antes de olhar as imagens
+  expect(container.querySelector('img[src*="evil"]')).toBeNull();
+  expect(container.querySelector('img.arte')).toBeNull();
   expect(screen.getByText('https://evil.test/a.png').closest('a')).toBeNull();
   expect(screen.getByText(/fora do IPFS/)).toBeTruthy();
 });
