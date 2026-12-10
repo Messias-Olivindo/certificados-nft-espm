@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { conferirCids } from '../../metadado/conferirCids';
 import { validarCids } from '../../metadado/validacao';
 import type { ConferenciaCids } from '../../contracts/tipos';
@@ -17,17 +17,20 @@ interface Props {
 // Conferência dos CIDs (trava mais importante): sem liberaEmissao nem a caixa marcada, o botão de continuar nem existe.
 export function PainelCids({ cidArte, setCidArte, mostrarCampoArte, onLiberado, rotuloContinuar }: Props) {
   const [cidJson, setCidJson] = useState('');
-  const [conf, setConf] = useState<ConferenciaCids | null>(null);
+  // A conferência vale só para o par {arte, json} conferido; qualquer troca (inclusive o campo da arte, que mora no pai) a apaga.
+  const [guardada, setGuardada] = useState<{ conf: ConferenciaCids; arte: string; json: string } | null>(null);
   const [conferindo, setConferindo] = useState(false);
   const [caixa, setCaixa] = useState(false);
   const arte = cidArte.trim();
   const json = cidJson.trim();
   const v = validarCids(arte, json);
-  const reset = () => { setConf(null); setCaixa(false); };
+  const valida = guardada && guardada.arte === arte && guardada.json === json ? guardada : null;
+  const conf = valida?.conf ?? null;
+  useEffect(() => { if (guardada && !valida) { setGuardada(null); setCaixa(false); } }, [guardada, valida]);
 
   async function conferir() {
-    setConferindo(true); reset();
-    try { setConf(await conferirCids(arte, json)); } finally { setConferindo(false); }
+    setConferindo(true); setGuardada(null); setCaixa(false);
+    try { setGuardada({ conf: await conferirCids(arte, json), arte, json }); } finally { setConferindo(false); }
   }
 
   return (
@@ -37,12 +40,12 @@ export function PainelCids({ cidArte, setCidArte, mostrarCampoArte, onLiberado, 
       {mostrarCampoArte && (
         <p>
           <label htmlFor="cid-arte-conf">CID da arte</label>
-          <input id="cid-arte-conf" value={cidArte} onChange={(e) => { setCidArte(e.target.value); reset(); }} />
+          <input id="cid-arte-conf" value={cidArte} onChange={(e) => setCidArte(e.target.value)} />
         </p>
       )}
       <p>
         <label htmlFor="cid-json">CID do JSON</label>
-        <input id="cid-json" value={cidJson} onChange={(e) => { setCidJson(e.target.value); reset(); }} />
+        <input id="cid-json" value={cidJson} onChange={(e) => setCidJson(e.target.value)} />
       </p>
       {!v.ok && <p role="status">{v.mensagem}</p>}
       <button type="button" onClick={conferir} disabled={!v.ok || conferindo}>
@@ -74,7 +77,7 @@ export function PainelCids({ cidArte, setCidArte, mostrarCampoArte, onLiberado, 
           )}
           {conf.liberaEmissao && <p>{AVISO_ERRO}</p>}
           {(conf.liberaEmissao || caixa) && (
-            <p><button type="button" onClick={() => onLiberado(arte, json)}>{rotuloContinuar}</button></p>
+            <p><button type="button" onClick={() => onLiberado(valida!.arte, valida!.json)}>{rotuloContinuar}</button></p>
           )}
         </div>
       )}
