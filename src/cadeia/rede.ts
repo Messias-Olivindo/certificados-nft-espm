@@ -1,14 +1,17 @@
 import type { Rede } from '../contracts/tipos';
 
 // Única entrada de configuração de rede (desenho §5): "pronto para mainnet" = trocar só isto.
-// Stub do T-00; o T-02 completa (gatewaysIpfs entra com o CORS medido). Qualquer outro chainId = recusa.
+// Qualquer outro chainId = recusa.
 export const REDES_PERMITIDAS: Rede[] = [
   {
     chainId: 11155111,
     nome: 'Sepolia',
-    rpcs: ['https://ethereum-sepolia-rpc.publicnode.com'],
+    // Fallback em ordem. CORS medido 10/12 (Origin certificados-espm.vercel.app): os dois com ACAO * e eth_chainId 0xaa36a7.
+    // sepolia.drpc.org recusa (plano pago); rpc.sepolia.org 404; tenderly sem resposta.
+    rpcs: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://1rpc.io/sepolia'],
     explorador: 'https://sepolia.etherscan.io',
-    gatewaysIpfs: [],
+    // medido 10/12 14:43 no runner do GitHub Actions (eventos.md); ipfs.io só como 3º por causa do 429
+    gatewaysIpfs: ['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/'],
     faucet: 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia',
   },
 ];
