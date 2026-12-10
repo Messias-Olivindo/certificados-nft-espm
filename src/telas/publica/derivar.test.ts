@@ -5,7 +5,8 @@ const C = '0x7a3F000000000000000000000000000000009c21';
 const G = ['https://gw.test/ipfs/'];
 
 it('imagem: só ipfs:// vira src', () => {
-  expect(decidirImagem('ipfs://bafyArte', G)).toEqual({ tipo: 'ipfs', src: 'https://gw.test/ipfs/bafyArte' });
+  expect(decidirImagem('ipfs://bafyArte', G)).toEqual({ tipo: 'ipfs', srcs: ['https://gw.test/ipfs/bafyArte'] });
+  expect(decidirImagem('ipfs://bafyArte', ['https://a/ipfs/', 'https://b/ipfs/'])).toEqual({ tipo: 'ipfs', srcs: ['https://a/ipfs/bafyArte', 'https://b/ipfs/bafyArte'] });
   expect(decidirImagem('javascript:alert(1)', G)).toEqual({ tipo: 'fora', url: 'javascript:alert(1)' });
   expect(decidirImagem('https://evil.test/a.png', G).tipo).toBe('fora');
   expect(decidirImagem('data:image/svg+xml,<svg onload=alert(1)>', G).tipo).toBe('fora');

@@ -33,16 +33,16 @@ export function normalizar(json: unknown): Visao {
 }
 
 export type Imagem =
-  | { tipo: 'ipfs'; src: string }
+  | { tipo: 'ipfs'; srcs: string[] }
   | { tipo: 'fora'; url: string }
   | { tipo: 'sem-gateway' }
   | { tipo: 'nenhuma' };
 
-// Só `ipfs://` vira src, e sempre sobre o gateway da lista; o resto aparece como texto.
+// Só `ipfs://` vira src, e sempre sobre os gateways da lista (um por tentativa); o resto aparece como texto.
 export function decidirImagem(image: string | undefined, gateways: string[]): Imagem {
   if (!image) return { tipo: 'nenhuma' };
   const c = caminhoIpfs(image);
   if (c === null) return { tipo: 'fora', url: image.slice(0, 500) };
   if (gateways.length === 0) return { tipo: 'sem-gateway' };
-  return { tipo: 'ipfs', src: juntar(gateways[0], c) };
+  return { tipo: 'ipfs', srcs: gateways.map(g => juntar(g, c)) };
 }

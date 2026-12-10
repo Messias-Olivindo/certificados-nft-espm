@@ -60,6 +60,13 @@ const MSG_META = {
   rede: 'Não foi possível abrir o metadado agora.',
 } as const;
 
+// Tenta um gateway por vez; só quando todos falham mostra o aviso.
+function Arte({ srcs, alt }: { srcs: string[]; alt: string }) {
+  const [i, setI] = useState(0);
+  if (i >= srcs.length) return <p className="aviso">Não foi possível carregar a imagem agora.</p>;
+  return <img className="arte" src={srcs[i]} alt={alt} referrerPolicy="no-referrer" onError={() => setI(i + 1)} />;
+}
+
 function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boolean; contrato: Endereco; id: string }) {
   const [tentativa, setTentativa] = useState(0);
   const [meta, setMeta] = useState<Estado<Visao>>({ s: 'carregando' });
@@ -85,7 +92,7 @@ function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boole
           {meta.motivo === 'rede' && <button type="button" className="btn" onClick={() => { setMeta({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</button>}
         </div>
       )}
-      {img?.tipo === 'ipfs' && <img className="arte" src={img.src} alt={v?.name ?? 'Certificado'} referrerPolicy="no-referrer" />}
+      {img?.tipo === 'ipfs' && <Arte key={img.srcs.join('|')} srcs={img.srcs} alt={v?.name ?? 'Certificado'} />}
       {img?.tipo === 'fora' && <p className="aviso">Imagem fora do IPFS, não carregada: <span className="url">{img.url}</span></p>}
       {img?.tipo === 'sem-gateway' && <p className="aviso">Não foi possível carregar a imagem agora (nenhum endereço de IPFS configurado).</p>}
       {v?.name && <h1>{v.name}</h1>}

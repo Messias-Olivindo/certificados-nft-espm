@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cadeia } from '../../cadeia';
@@ -55,4 +55,16 @@ it('embed: sem QR nem botões', async () => {
   await screen.findByText('N');
   expect(screen.queryByText('Copiar link')).toBeNull();
   expect(screen.queryByText('Copiar trecho')).toBeNull();
+});
+it('imagem tenta o próximo gateway quando um falha; todos falhando mostra aviso', async () => {
+  meta({ name: 'N', image: 'ipfs://bafyArte' });
+  REDE.gatewaysIpfs.push('https://gw2.test/ipfs/');
+  const { container } = abrir(`/c/${C}/1`);
+  await waitFor(() => expect(container.querySelector('img.arte')?.getAttribute('src')).toBe('https://gw.test/ipfs/bafyArte'));
+  fireEvent.error(container.querySelector('img.arte')!);
+  await waitFor(() => expect(container.querySelector('img.arte')?.getAttribute('src')).toBe('https://gw2.test/ipfs/bafyArte'));
+  fireEvent.error(container.querySelector('img.arte')!);
+  expect(await screen.findByText(/Não foi possível carregar a imagem/)).toBeTruthy();
+  expect(container.querySelector('img.arte')).toBeNull();
+  expect(screen.getByText('N')).toBeTruthy();
 });
