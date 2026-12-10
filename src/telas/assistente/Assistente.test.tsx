@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Assistente } from './Assistente';
+import * as conferir from '../../metadado/conferirCids';
 
 vi.mock('../../cadeia', async () => ({ cadeia: (await import('../../contracts/mock')).cadeiaMock }));
 
@@ -67,4 +68,29 @@ it('só falhou: o botão aparece e leva à Prova', async () => {
   fireEvent.click(screen.getByText(BOTAO));
   await naProva();
   emitir.mockRestore();
+});
+
+async function confirmarCids() {
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: CID } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  fireEvent.click(await screen.findByRole('checkbox'));
+}
+
+it('trava de CIDs do passo 4 diz o destino real; o atalho do passo 3 segue em publicar', async () => {
+  vi.spyOn(conferir, 'conferirCids').mockResolvedValue({ json: 'bloqueado', arte: 'bloqueado', imageBate: null, liberaEmissao: false });
+  render(<Assistente />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText(/Continuar com o contrato/);
+  fireEvent.click(screen.getByText(/Continuar com o contrato/));
+  await confirmarCids();
+  expect(screen.getByRole('button', { name: 'Continuar: emitir certificados' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Continuar: publicar o contrato' })).toBeNull();
+  cleanup();
+  render(<Assistente />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText('Já tenho os CIDs');
+  fireEvent.click(screen.getByText('Já tenho os CIDs'));
+  await confirmarCids();
+  expect(screen.getByRole('button', { name: 'Continuar: publicar o contrato' })).toBeTruthy();
 });

@@ -12,9 +12,9 @@ const PASSOS = ['Conectar', 'Metadado', 'Publicar', 'Emitir', 'Prova'];
 type Atalho = 'cids' | 'contrato' | null;
 type Eip1193 = { on?: (e: string, f: (...a: unknown[]) => void) => void; removeListener?: (e: string, f: (...a: unknown[]) => void) => void };
 
-function AtalhoCids({ onLiberado }: { onLiberado: (a: string, j: string) => void }) {
+function AtalhoCids({ onLiberado, rotulo = 'Continuar: publicar o contrato' }: { onLiberado: (a: string, j: string) => void; rotulo?: string }) {
   const [arte, setArte] = useState('');
-  return <PainelCids cidArte={arte} setCidArte={setArte} mostrarCampoArte rotuloContinuar="Continuar: publicar o contrato" onLiberado={onLiberado} />;
+  return <PainelCids cidArte={arte} setCidArte={setArte} mostrarCampoArte rotuloContinuar={rotulo} onLiberado={onLiberado} />;
 }
 
 function AtalhoContrato({ onOk, conectado }: { onOk: (c: Endereco) => void; conectado: boolean }) {
@@ -102,7 +102,7 @@ export function Assistente() {
     corpo = (
       <>
         <p role="status">Antes de emitir, confira os CIDs da arte e do JSON.</p>
-        <AtalhoCids onLiberado={(a, j) => atualizar({ cidArte: a, cidJson: j })} />
+        <AtalhoCids rotulo="Continuar: emitir certificados" onLiberado={(a, j) => atualizar({ cidArte: a, cidJson: j })} />
       </>
     );
   } else if (passo === 4) {
