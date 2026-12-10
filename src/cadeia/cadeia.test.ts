@@ -34,6 +34,16 @@ async function rpc(url: string, method: string, params: unknown[] = []): Promise
   return j.result;
 }
 
+// o anvil pode devolver o hash antes de minerar: o recibo vem null por um instante (instável no CI)
+async function recibo<T>(url: string, hash: Hash): Promise<T> {
+  for (let i = 0; i < 200; i++) {
+    const r = await rpc(url, 'eth_getTransactionReceipt', [hash]);
+    if (r) return r as T;
+    await new Promise(ok => setTimeout(ok, 50));
+  }
+  throw new Error(`recibo de ${hash} não apareceu em 10 s`);
+}
+
 async function subirAnvil(chainId: number): Promise<{ url: string; proc: ChildProcess }> {
   const porta = await portaLivre();
   // osaka = o hardfork da Sepolia; o padrão do anvil 1.10 é um futuro, com gás de estado ~7x maior
@@ -119,8 +129,7 @@ describe.skipIf(!temAnvil)('cadeia contra anvil (chainId 11155111)', () => {
 
   it('a. contrato qualquer que declara supportsInterface(0xb45a3c0e) = não reconhecido', async () => {
     const hash = await rpc(url, 'eth_sendTransaction', [{ from: contas[5], data: FALSO_CRIACAO }]) as Hash;
-    const recibo = await rpc(url, 'eth_getTransactionReceipt', [hash]) as { contractAddress: Endereco };
-    falso = getAddress(recibo.contractAddress);
+    falso = getAddress((await recibo<{ contractAddress: Endereco }>(url, hash)).contractAddress);
     const declara = await rpc(url, 'eth_call', [{ to: falso, data: '0x01ffc9a7b45a3c0e' + '0'.repeat(56) }, 'latest']) as string;
     expect(BigInt(declara)).toBe(1n);
     expect(await c.reconhecido(falso)).toBe(false);
@@ -163,8 +172,8 @@ describe.skipIf(!temAnvil)('cadeia contra anvil (chainId 11155111)', () => {
     expect(r[1]).toEqual({ membro: a, status: 'pulado-ja-tem' });
     expect(r[2]).toEqual({ membro: b, status: 'pulado-ja-tem' });
     expect(progresso).toEqual(r);
-    const recibo = await rpc(url, 'eth_getTransactionReceipt', [r[0].txHash]) as { gasUsed: string };
-    expect(BigInt(recibo.gasUsed)).toBeLessThan(GAS_POR_EMISSAO); // gás fixo do estimar cobre uma emissão real
+    const { gasUsed } = await recibo<{ gasUsed: string }>(url, r[0].txHash as Hash);
+    expect(BigInt(gasUsed)).toBeLessThan(GAS_POR_EMISSAO); // gás fixo do estimar cobre uma emissão real
     for (const e of carteira.envios) expect(e.chainId).toBe(toHex(11155111));
   });
 
