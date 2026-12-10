@@ -71,7 +71,7 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
       <input id="equipe" value={equipe} onChange={(e) => mudarEquipe(e.target.value)} />
       {custo && (
         <p>
-          Custo estimado: <strong>{formatEther(custo.custoWei)} ETH</strong> (Sepolia, dinheiro de teste).
+          Custo estimado: <strong>{formatEther(custo.custoWei)} ETH</strong> ({REDE.nome}).
           {custo.faltaWei > 0n && (
             <> <strong>Faltam {formatEther(custo.faltaWei)} ETH na sua carteira.</strong> Pegue no <a href={REDE.faucet} target="_blank" rel="noopener noreferrer">faucet</a> e volte.</>
           )}

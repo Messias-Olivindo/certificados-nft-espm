@@ -6,6 +6,10 @@ const m = vi.hoisted(() => ({ publicar: vi.fn(), estimar: vi.fn() }));
 vi.mock('../../cadeia', () => ({
   cadeia: { publicar: m.publicar, estimar: m.estimar, linkExplorador: (a: string, t: string) => `https://x/${t}/${a}` },
 }));
+vi.mock('../../cadeia/rede', async (orig) => {
+  const o = await orig<typeof import('../../cadeia/rede')>();
+  return { ...o, REDE: { ...o.REDE, nome: 'Rede-Do-Teste' } };
+});
 import { TelaPublicar } from './TelaPublicar';
 
 const C = ('0x' + '1'.repeat(40)) as Endereco;
@@ -18,6 +22,12 @@ it('mostra o custo e o que falta com link do faucet', async () => {
   render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
   expect(await screen.findByText(/Faltam 0.002 ETH/)).toBeTruthy();
   expect(screen.getByRole('link', { name: 'faucet' }).getAttribute('href')).toMatch(/faucet/);
+});
+
+it('D5: o nome da rede vem de REDE.nome, sem "dinheiro de teste" escrito à mão', async () => {
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  expect(await screen.findByText(/\(Rede-Do-Teste\)/)).toBeTruthy();
+  expect(screen.queryByText(/dinheiro de teste/)).toBeNull();
 });
 
 it('dois cliques publicam UMA vez; recusa devolve o botão com mensagem em português', async () => {
