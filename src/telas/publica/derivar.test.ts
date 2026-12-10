@@ -20,6 +20,14 @@ it('normalizar ignora tipos errados e corta tamanhos', () => {
   expect(normalizar({ attributes: 'x' }).attributes).toEqual([]);
   expect(normalizar(null).attributes).toEqual([]);
 });
+it('normalizar: atributo numérico e booleano viram texto; objeto, array, null e NaN/Infinity continuam ignorados', () => {
+  const v = normalizar({ attributes: [
+    { trait_type: 'Ano', value: 2026 }, { trait_type: 'Ativo', value: true },
+    { trait_type: 'O', value: {} }, { trait_type: 'A', value: [1] }, { trait_type: 'N', value: null },
+    { trait_type: 'X', value: NaN }, { trait_type: 'Y', value: Infinity },
+  ] });
+  expect(v.attributes).toEqual([{ trait_type: 'Ano', value: '2026' }, { trait_type: 'Ativo', value: 'true' }]);
+});
 it('validação de link', () => {
   expect(contratoValido(C)).toBe(true);
   expect(contratoValido('0x123')).toBe(false);

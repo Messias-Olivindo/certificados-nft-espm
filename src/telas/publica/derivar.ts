@@ -13,20 +13,23 @@ export const trechoIframe = (contrato: string, id: string) =>
 export const abreviar = (e: string) => (e.length > 12 ? `${e.slice(0, 6)}…${e.slice(-4)}` : e);
 
 const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+// Só o valor do atributo aceita número/booleano (ex.: Ano 2026), comum em metadado; NaN/Infinity não. name/description seguem só string.
+const valor = (v: unknown) =>
+  typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) ? String(v).slice(0, 200) : texto(v, 200);
 
 export interface Visao {
   name?: string; description?: string; image?: string;
   attributes: { trait_type: string; value: string }[];
 }
 
-// Metadado vem da internet: só strings, tamanhos cortados, o resto é ignorado.
+// Metadado vem da internet: só texto (string, número, booleano), tamanhos cortados, o resto é ignorado.
 export function normalizar(json: unknown): Visao {
   const o = (typeof json === 'object' && json !== null ? json : {}) as Record<string, unknown>;
   const attrs = Array.isArray(o.attributes) ? o.attributes : [];
   const attributes: Visao['attributes'] = [];
   for (const a of attrs) {
     const r = (typeof a === 'object' && a !== null ? a : {}) as Record<string, unknown>;
-    const t = texto(r.trait_type, 200), v = texto(r.value, 200);
+    const t = texto(r.trait_type, 200), v = valor(r.value);
     if (t !== undefined && v !== undefined) attributes.push({ trait_type: t, value: v });
   }
   return { name: texto(o.name, 120), description: texto(o.description, 2000), image: typeof o.image === 'string' ? o.image : undefined, attributes };
