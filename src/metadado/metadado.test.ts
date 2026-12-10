@@ -27,16 +27,30 @@ describe('validarForm', () => {
   it('sem form nenhum, os 5 faltam', () => expect(Object.keys(validarForm(undefined).erros)).toHaveLength(5));
 });
 
+const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG';
+const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
+const V1_RAW = 'bafkreicvhjv5mipe2mk4uiq77tg5ykl7qevnj43ubonhtfj5jcseflxvsm';
+
 describe('CIDs colados', () => {
   it('atalho com só um CID não avança e diz qual falta', () => {
-    expect(validarCids('bafyarte', '').ok).toBe(false);
-    expect(validarCids('bafyarte', '').mensagem).toMatch(/JSON/);
-    expect(validarCids('', 'bafyjson').mensagem).toMatch(/arte/);
-    expect(validarCids('bafyarte', 'bafyjson').ok).toBe(true);
+    expect(validarCids(V1, '').ok).toBe(false);
+    expect(validarCids(V1, '').mensagem).toMatch(/JSON/);
+    expect(validarCids('', V1).mensagem).toMatch(/arte/);
+    expect(validarCids(V1, V0).ok).toBe(true);
   });
-  it('formato impossível avisa', () => {
-    for (const c of ['', '  ', 'abc123', 'bafy abc', 'ipfs://bafyabc', 'bafy/../x']) expect(validarCid(c)).not.toBeNull();
-    expect(validarCid('QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG')).toBeNull();
+  it('aceita CIDv0, CIDv1 bafy e CIDv1 raw (bafkrei, o que o Pinata devolve)', () => {
+    for (const c of [V0, V1, V1_RAW]) expect(validarCid(c)).toBeNull();
+  });
+  it('formato impossível avisa, em português', () => {
+    const ruins: [string, RegExp][] = [
+      ['', /Cole/], ['  ', /Cole/], ['abc123', /começar com Qm ou baf/], ['bafy abc', /espaços/], [`${V1.slice(0, 20)} ${V1.slice(20)}`, /espaços/],
+      [`ipfs://${V1}`, /ipfs:\/\//], ['bafy/../x', /caractere|curto/],
+      ['Qm0' + V0.slice(3), /caractere/], ['QmO' + V0.slice(3), /caractere/], ['Ql' + V0.slice(2), /começar/],
+      ['QmI' + V0.slice(3), /caractere/], [V0.slice(0, 2) + 'l' + V0.slice(3), /caractere/],
+      ['Qm' + V0.slice(2, 7), /46 caracteres/], ['Qm' + 'a'.repeat(80), /46 caracteres/],
+      ['bafkrei' + V1_RAW.slice(7).toUpperCase(), /minúsculas/], [V1.slice(0, -1) + 'A', /minúsculas/], ['bafy', /curto/],
+    ];
+    for (const [c, msg] of ruins) expect(validarCid(c), c).toMatch(msg);
   });
 });
 

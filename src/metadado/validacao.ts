@@ -27,12 +27,24 @@ export function validarForm(form: Partial<FormMetadado> | undefined): { ok: bool
 }
 
 // shortcut: só checa o formato; quem diz se o CID existe é a conferência nos gateways.
+// CIDv0 = Qm + 44 base58; CIDv1 = baf + base32 minúsculo (aceita bafy… e o bafkrei… do Pinata).
+const CID_OK = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|baf[a-z2-7]{50,})$/;
 export function validarCid(cid: string | undefined, nome = 'CID'): string | null {
   const c = cid ?? '';
   if (!c.trim()) return `Cole o ${nome}.`;
   if (c !== c.trim() || /\s/.test(c)) return `O ${nome} não pode ter espaços.`;
-  if (!/^(Qm|bafy)[A-Za-z0-9]+$/.test(c)) return `O ${nome} tem que começar com Qm ou bafy (sem ipfs:// na frente).`;
-  return null;
+  if (CID_OK.test(c)) return null;
+  if (/^ipfs:\/\//i.test(c)) return `Cole só o CID, sem ipfs:// na frente.`;
+  if (c.startsWith('Qm')) {
+    if (/[^1-9A-HJ-NP-Za-km-z]/.test(c)) return `O ${nome} tem um caractere que não existe em CID (0, O, I, l ou símbolo). Copie de novo do Pinata.`;
+    return `O ${nome} que começa com Qm tem 46 caracteres; este tem ${c.length}. Copie o CID inteiro do Pinata.`;
+  }
+  if (c.startsWith('baf')) {
+    if (/[A-Z]/.test(c)) return `O ${nome} que começa com baf usa só letras minúsculas; este tem maiúscula. Copie de novo do Pinata.`;
+    if (/[^a-z2-7]/.test(c.slice(3))) return `O ${nome} tem um caractere que não existe em CID. Copie de novo do Pinata.`;
+    return `O ${nome} está curto demais (${c.length} caracteres). Copie o CID inteiro do Pinata.`;
+  }
+  return `O ${nome} tem que começar com Qm ou baf (sem ipfs:// na frente).`;
 }
 
 // Atalho "Já tenho os CIDs": só avança com os DOIS CIDs válidos; diz qual falta.
