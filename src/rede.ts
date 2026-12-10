@@ -13,3 +13,4 @@ export const SEPOLIA: Rede = {
 };
 
 export const REDES_PERMITIDAS: readonly Rede[] = [SEPOLIA];
+// QA T-00: comentário de teste
