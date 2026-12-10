@@ -91,13 +91,16 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
       <textarea id="enderecos" rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} disabled={enviando} style={{ width: '100%' }} />
       {v.erros.length > 0 && (
         <div role="alert">
-          <p><strong>Corrija a lista. Nenhum certificado será emitido enquanto houver erro:</strong></p>
+          <p><strong>Corrija as linhas com erro para poder emitir. Nenhum certificado será emitido enquanto houver erro:</strong></p>
           <ul>{v.erros.map((e) => <li key={e.linha}>Linha {e.linha}: <code>{e.texto}</code>: {e.motivo}</li>)}</ul>
         </div>
       )}
-      {v.erros.length === 0 && v.validos.length > 0 && (
+      {v.validos.length > 0 && (
         <div>
-          <p><strong>Vai emitir {v.validos.length} {v.validos.length === 1 ? 'certificado' : 'certificados'}</strong>, um para cada carteira abaixo. Confira com calma:</p>
+          <p>
+            <strong>{v.validos.length} {v.validos.length === 1 ? 'endereço válido' : 'endereços válidos'} de {v.validos.length + v.erros.length} {v.validos.length + v.erros.length === 1 ? 'linha' : 'linhas'}.</strong>
+            {v.erros.length === 0 && <> Vai emitir {v.validos.length === 1 ? 'um certificado' : `${v.validos.length} certificados`}, um para cada carteira abaixo. Confira com calma:</>}
+          </p>
           <ol>{v.validos.map((m) => <li key={m}><code>{m}</code></li>)}</ol>
         </div>
       )}

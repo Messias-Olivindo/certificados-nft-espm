@@ -65,6 +65,18 @@ it('(c) qualquer erro de validação: mostra o erro, Emitir desabilitado, emitir
   expect(m.emitir).not.toHaveBeenCalled();
 });
 
+it('com erro na lista: mostra os válidos com contagem, Emitir desabilitado, emitir nunca chamado', () => {
+  m.validar.mockReturnValue({ validos: [A, B], erros: [{ linha: 3, texto: '0xzzz', motivo: 'endereço inválido' }] });
+  montar();
+  expect(screen.getByText(/2 endereços válidos de 3 linhas/)).toBeTruthy();
+  expect(screen.getByText(A)).toBeTruthy();
+  expect(screen.getByText(B)).toBeTruthy();
+  expect(screen.getByText(/Corrija as linhas com erro para poder emitir/)).toBeTruthy();
+  expect(botao().disabled).toBe(true);
+  fireEvent.click(botao());
+  expect(m.emitir).not.toHaveBeenCalled();
+});
+
 it('zero endereços e CID vazio desabilitam', () => {
   m.validar.mockReturnValue(validarOk([]));
   montar();
