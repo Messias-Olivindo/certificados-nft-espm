@@ -11,17 +11,24 @@ const ENDERECO = /^0x[0-9a-fA-F]{40}$/;
 // minúsculo ou maiúsculo puro não tem checksum; caixa mista precisa bater (EIP-55)
 const semChecksum = (c: string) => c.slice(2) === c.slice(2).toLowerCase() || c.slice(2) === c.slice(2).toUpperCase();
 
-async function copiar(texto: string) {
+// true só se a cópia realmente aconteceu
+async function copiar(texto: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(texto);
+    return true;
   } catch {
     // fallback: seleção + execCommand
     const t = document.createElement('textarea');
     t.value = texto;
     document.body.appendChild(t);
     t.select();
-    document.execCommand('copy');
-    t.remove();
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      t.remove();
+    }
   }
 }
 
@@ -35,6 +42,7 @@ export function Integracao() {
   const [contrato, setContrato] = useState(q.get('contrato') ?? '');
   const [cid, setCid] = useState(q.get('cid') ?? '');
   const [copiado, setCopiado] = useState<VersaoPrompt | null>(null);
+  const [falhou, setFalhou] = useState<VersaoPrompt | null>(null);
 
   const formatoOk = ENDERECO.test(contrato.trim());
   const valido = formatoOk && (semChecksum(contrato.trim()) || isAddress(contrato.trim(), { strict: true }));
@@ -81,9 +89,10 @@ export function Integracao() {
             <pre aria-label={`Texto: ${titulo}`} style={{ maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: '#f4f4f4', padding: 12, borderRadius: 6 }}>
               {texto || 'Preencha um endereço de contrato válido para ver o texto.'}
             </pre>
-            <button type="button" disabled={!valido || !cidOk} onClick={async () => { await copiar(texto); setCopiado(v); }}>
+            <button type="button" disabled={!valido || !cidOk} onClick={async () => { const ok = await copiar(texto); setCopiado(ok ? v : null); setFalhou(ok ? null : v); }}>
               {copiado === v ? 'copiado!' : 'Copiar'}
             </button>
+            {falhou === v && <p role="alert" style={{ color: '#b00020' }}>Não consegui copiar: selecione o texto e use Ctrl+C</p>}
           </section>
         );
       })}

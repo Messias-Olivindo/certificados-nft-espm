@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -63,4 +63,21 @@ it('checksum: caixa trocada é recusada; correto, minúsculo e maiúsculo passam
 it('o chainId do prompt vem de REDE, não de constante', () => {
   monta(`/integracao?contrato=${C}`);
   expect(screen.getAllByLabelText(/^Texto:/).every((p) => p.textContent!.includes('chainId 4242'))).toBe(true);
+});
+
+it('cópia negada: mostra aviso e não mostra "copiado!"', async () => {
+  const w = vi.fn().mockRejectedValue(new Error('NotAllowedError'));
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: w }, configurable: true });
+  document.execCommand = vi.fn().mockReturnValue(false);
+  monta(`/integracao?contrato=${C}`);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Copiar' })[0]);
+  await waitFor(() => expect(screen.getByText(/Não consegui copiar: selecione o texto e use Ctrl\+C/)).toBeTruthy());
+  expect(screen.queryByText('copiado!')).toBeNull();
+});
+
+it('cópia ok: mostra "copiado!"', async () => {
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+  monta(`/integracao?contrato=${C}`);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Copiar' })[0]);
+  await waitFor(() => expect(screen.getByText('copiado!')).toBeTruthy());
 });
