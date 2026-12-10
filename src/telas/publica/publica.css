@@ -1,0 +1,18 @@
+.pagina { box-sizing: border-box; max-width: 640px; margin: 0 auto; padding: 16px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.pagina * { box-sizing: border-box; }
+.pagina.embed { padding: 8px; }
+.pagina .topo { font-weight: 600; padding-bottom: 8px; }
+.pagina .arte { display: block; max-width: 100%; height: auto; }
+.pagina .qr { max-width: 100%; height: auto; }
+.pagina h1 { font-size: 1.5rem; margin: 12px 0 8px; }
+.pagina .url { font-family: monospace; }
+.pagina .aviso { background: #f3f3f3; padding: 8px; border-radius: 6px; }
+.pagina .attrs div { display: flex; gap: 8px; flex-wrap: wrap; }
+.pagina .attrs dt { font-weight: 600; }
+.pagina .attrs dd { margin: 0; }
+.pagina .intransf { display: inline-block; background: #eee; padding: 2px 10px; border-radius: 12px; }
+.pagina .selo { padding: 8px 12px; border-radius: 6px; }
+.pagina .selo.verde { background: #d9f2de; color: #14532d; }
+.pagina .selo.amarelo { background: #fff3c4; color: #5c4400; }
+.pagina .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.pagina .btn { min-height: 44px; min-width: 44px; padding: 0 16px; font-size: 16px; cursor: pointer; }

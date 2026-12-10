@@ -1,0 +1,47 @@
+import { caminhoIpfs, juntar } from './buscarJson';
+
+export const SITE = 'https://certificados-espm.vercel.app';
+
+export const contratoValido = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s);
+export const idValido = (s: string) => /^(0|[1-9][0-9]*)$/.test(s);
+
+export const urlCanonica = (contrato: string, id: string) => `${SITE}/c/${contrato}/${id}`;
+export const trechoIframe = (contrato: string, id: string) =>
+  `<iframe src="${urlCanonica(contrato, id)}?embed=1" width="420" height="560" style="border:0" title="Certificado"></iframe>`;
+
+export const abreviar = (e: string) => (e.length > 12 ? `${e.slice(0, 6)}…${e.slice(-4)}` : e);
+
+const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+
+export interface Visao {
+  name?: string; description?: string; image?: string;
+  attributes: { trait_type: string; value: string }[];
+}
+
+// Metadado vem da internet: só strings, tamanhos cortados, o resto é ignorado.
+export function normalizar(json: unknown): Visao {
+  const o = (typeof json === 'object' && json !== null ? json : {}) as Record<string, unknown>;
+  const attrs = Array.isArray(o.attributes) ? o.attributes : [];
+  const attributes: Visao['attributes'] = [];
+  for (const a of attrs) {
+    const r = (typeof a === 'object' && a !== null ? a : {}) as Record<string, unknown>;
+    const t = texto(r.trait_type, 200), v = texto(r.value, 200);
+    if (t !== undefined && v !== undefined) attributes.push({ trait_type: t, value: v });
+  }
+  return { name: texto(o.name, 120), description: texto(o.description, 2000), image: typeof o.image === 'string' ? o.image : undefined, attributes };
+}
+
+export type Imagem =
+  | { tipo: 'ipfs'; src: string }
+  | { tipo: 'fora'; url: string }
+  | { tipo: 'sem-gateway' }
+  | { tipo: 'nenhuma' };
+
+// Só `ipfs://` vira src, e sempre sobre o gateway da lista; o resto aparece como texto.
+export function decidirImagem(image: string | undefined, gateways: string[]): Imagem {
+  if (!image) return { tipo: 'nenhuma' };
+  const c = caminhoIpfs(image);
+  if (c === null) return { tipo: 'fora', url: image.slice(0, 500) };
+  if (gateways.length === 0) return { tipo: 'sem-gateway' };
+  return { tipo: 'ipfs', src: juntar(gateways[0], c) };
+}

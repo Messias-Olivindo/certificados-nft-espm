@@ -1,2 +1,151 @@
-// Stub do T-00; o T-05 troca.
-export function PaginaPublica() { return <h1>Página pública</h1>; }
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { cadeia } from '../../cadeia';
+import { REDE } from '../../cadeia/rede';
+import type { Endereco, TokenInfo } from '../../contracts/tipos';
+import { buscarJson } from './buscarJson';
+import { abreviar, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica, type Visao } from './derivar';
+import './publica.css';
+
+type Estado<T> = { s: 'carregando' } | { s: 'erro'; motivo: string } | { s: 'ok'; v: T };
+
+async function copiar(t: string) {
+  try { await navigator.clipboard.writeText(t); return; } catch { /* cai no fallback */ }
+  const a = document.createElement('textarea');
+  a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
+  document.body.appendChild(a); a.select();
+  try { document.execCommand('copy'); } finally { a.remove(); }
+}
+
+function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
+  const [feito, setFeito] = useState(false);
+  return (
+    <button type="button" className="btn" onClick={() => { void copiar(texto).then(() => setFeito(true)); }}>
+      {feito ? 'copiado!' : rotulo}
+    </button>
+  );
+}
+
+function Selo({ contrato }: { contrato: Endereco }) {
+  const [r, setR] = useState<boolean | 'erro' | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    cadeia.reconhecido(contrato).then(v => vivo && setR(v === true), () => vivo && setR('erro'));
+    return () => { vivo = false; };
+  }, [contrato]);
+  if (r === null) return <p className="selo">verificando…</p>;
+  if (r === true) return <p className="selo verde">✓ contrato de certificado reconhecido · registrado na {REDE.nome}</p>;
+  return (
+    <p className="selo amarelo">
+      {r === 'erro' ? 'Não foi possível verificar o contrato agora.' : 'Contrato não reconhecido por este site: confira no Etherscan.'}{' '}
+      <a href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">Ver no Etherscan</a>
+    </p>
+  );
+}
+
+function Qr({ url }: { url: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    QRCode.toDataURL(url, { margin: 1, width: 240 }).then(d => vivo && setSrc(d), () => {});
+    return () => { vivo = false; };
+  }, [url]);
+  return src ? <img className="qr" src={src} width={240} height={240} alt={`QR code que abre este certificado: ${url}`} /> : null;
+}
+
+const MSG_META = {
+  esquema: 'Endereço do metadado não suportado.',
+  grande: 'Metadado grande demais.',
+  rede: 'Não foi possível abrir o metadado agora.',
+} as const;
+
+function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boolean; contrato: Endereco; id: string }) {
+  const [tentativa, setTentativa] = useState(0);
+  const [meta, setMeta] = useState<Estado<Visao>>({ s: 'carregando' });
+  useEffect(() => {
+    let vivo = true;
+    buscarJson(token.tokenURI).then(r => {
+      if (!vivo) return;
+      setMeta(r.ok ? { s: 'ok', v: normalizar(r.json) } : { s: 'erro', motivo: r.motivo });
+    });
+    return () => { vivo = false; };
+  }, [token.tokenURI, tentativa]);
+
+  const v = meta.s === 'ok' ? meta.v : null;
+  const img = v ? decidirImagem(v.image, REDE.gatewaysIpfs) : null;
+  const url = urlCanonica(contrato, id);
+
+  return (
+    <article className="cartao">
+      {meta.s === 'carregando' && <p role="status">Carregando o certificado…</p>}
+      {meta.s === 'erro' && (
+        <div role="alert">
+          <p>{MSG_META[meta.motivo as keyof typeof MSG_META]}</p>
+          {meta.motivo === 'rede' && <button type="button" className="btn" onClick={() => { setMeta({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</button>}
+        </div>
+      )}
+      {img?.tipo === 'ipfs' && <img className="arte" src={img.src} alt={v?.name ?? 'Certificado'} referrerPolicy="no-referrer" />}
+      {img?.tipo === 'fora' && <p className="aviso">Imagem fora do IPFS, não carregada: <span className="url">{img.url}</span></p>}
+      {img?.tipo === 'sem-gateway' && <p className="aviso">Não foi possível carregar a imagem agora (nenhum endereço de IPFS configurado).</p>}
+      {v?.name && <h1>{v.name}</h1>}
+      {!embed && v?.description && <p className="desc">{v.description}</p>}
+      {!embed && v && v.attributes.length > 0 && (
+        <dl className="attrs">
+          {v.attributes.map((a, i) => <div key={i}><dt>{a.trait_type}</dt><dd>{a.value}</dd></div>)}
+        </dl>
+      )}
+      <p className="dono">Dono: {embed ? abreviar(token.dono) : <><span className="completo">{token.dono}</span> ({abreviar(token.dono)})</>}</p>
+      {token.locked && <p className="intransf">intransferível</p>}
+      <Selo contrato={contrato} />
+      {!embed && (
+        <section className="compartilhar">
+          <Qr url={url} />
+          <p className="url">{url}</p>
+          <div className="botoes">
+            <BotaoCopiar texto={url} rotulo="Copiar link" />
+            <BotaoCopiar texto={trechoIframe(contrato, id)} rotulo="Copiar trecho" />
+          </div>
+        </section>
+      )}
+    </article>
+  );
+}
+
+function Leitura({ contrato, id, embed }: { contrato: Endereco; id: string; embed: boolean }) {
+  const [tentativa, setTentativa] = useState(0);
+  const [st, setSt] = useState<Estado<TokenInfo | null>>({ s: 'carregando' });
+  useEffect(() => {
+    let vivo = true;
+    cadeia.lerToken(contrato, BigInt(id)).then(
+      v => vivo && setSt({ s: 'ok', v }),
+      () => vivo && setSt({ s: 'erro', motivo: 'rede' }),
+    );
+    return () => { vivo = false; };
+  }, [contrato, id, tentativa]);
+
+  if (st.s === 'carregando') return <p role="status">Carregando…</p>;
+  if (st.s === 'erro') return (
+    <div role="alert">
+      <p>Não foi possível ler o certificado agora. Verifique a internet.</p>
+      <button type="button" className="btn" onClick={() => { setSt({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</button>
+    </div>
+  );
+  if (st.v === null) return <p role="alert">Este certificado não existe (contrato {contrato}, número {id}).</p>;
+  return <Cartao token={st.v} embed={embed} contrato={contrato} id={id} />;
+}
+
+export function PaginaPublica() {
+  const { contrato = '', id = '' } = useParams();
+  const [qs] = useSearchParams();
+  const embed = qs.get('embed') === '1';
+  const valido = contratoValido(contrato) && idValido(id);
+  return (
+    <main className={embed ? 'pagina embed' : 'pagina'}>
+      {!embed && <header className="topo">Certificado digital</header>}
+      {valido
+        ? <Leitura contrato={contrato as Endereco} id={id} embed={embed} />
+        : <p role="alert">Link inválido: confira o endereço do certificado.</p>}
+    </main>
+  );
+}

@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import { contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica } from './derivar';
+
+const C = '0x7a3F000000000000000000000000000000009c21';
+const G = ['https://gw.test/ipfs/'];
+
+it('imagem: só ipfs:// vira src', () => {
+  expect(decidirImagem('ipfs://bafyArte', G)).toEqual({ tipo: 'ipfs', src: 'https://gw.test/ipfs/bafyArte' });
+  expect(decidirImagem('javascript:alert(1)', G)).toEqual({ tipo: 'fora', url: 'javascript:alert(1)' });
+  expect(decidirImagem('https://evil.test/a.png', G).tipo).toBe('fora');
+  expect(decidirImagem('data:image/svg+xml,<svg onload=alert(1)>', G).tipo).toBe('fora');
+  expect(decidirImagem('ipfs://bafy', []).tipo).toBe('sem-gateway');
+});
+it('normalizar ignora tipos errados e corta tamanhos', () => {
+  const v = normalizar({ name: 5, description: 'd'.repeat(3000), attributes: [{ trait_type: 'A', value: 'b'.repeat(300) }, { trait_type: 1, value: 'x' }, 'lixo'] });
+  expect(v.name).toBeUndefined();
+  expect(v.description).toHaveLength(2000);
+  expect(v.attributes).toEqual([{ trait_type: 'A', value: 'b'.repeat(200) }]);
+  expect(normalizar({ attributes: 'x' }).attributes).toEqual([]);
+  expect(normalizar(null).attributes).toEqual([]);
+});
+it('validação de link', () => {
+  expect(contratoValido(C)).toBe(true);
+  expect(contratoValido('0x123')).toBe(false);
+  expect(idValido('0')).toBe(true);
+  expect(['-1', '1.5', '01', '', '1e3', '0x1'].some(idValido)).toBe(false);
+});
+it('trecho e URL canonical trazem contrato e id reais', () => {
+  expect(urlCanonica(C, '7')).toBe(`https://certificados-espm.vercel.app/c/${C}/7`);
+  expect(trechoIframe(C, '7')).toBe(`<iframe src="https://certificados-espm.vercel.app/c/${C}/7?embed=1" width="420" height="560" style="border:0" title="Certificado"></iframe>`);
+});
