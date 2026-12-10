@@ -21,6 +21,7 @@ export function aplicarFalhas(resultados: ResultadoEmissao[], membros: Endereco[
   const saida = membros.map((m) => {
     const r = fechado.find((x) => mesmo(x.membro, m));
     if (r?.status === 'pendente' && r.txHash) return { ...r, status: 'falhou' as const, erro: SITUACAO_DESCONHECIDA };
+    if (r?.status === 'pendente' && r.erro) return { ...r, status: 'falhou' as const }; // motivo vindo da cadeia (ex.: espere a transação pendente)
     return !r || r.status === 'pendente' ? naoEnviado(m) : r;
   });
   return mesclar(fechado, saida);

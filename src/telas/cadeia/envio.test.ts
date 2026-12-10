@@ -16,11 +16,16 @@ describe('aplicarFalhas', () => {
     expect(out.map((r) => r.status)).toEqual(['emitido', 'falhou', 'falhou']);
     expect(out.slice(1).map((r) => r.erro)).toEqual(['não enviado', 'não enviado']);
   });
-  it('D3: pendente COM txHash vira "situação desconhecida" (guarda a tx); sem txHash continua "não enviado"', () => {
+  it('D3: pendente COM txHash vira "situação desconhecida" (guarda a tx); sem txHash e sem erro continua "não enviado"', () => {
     const rs: ResultadoEmissao[] = [{ membro: A, status: 'pendente', txHash: '0xabc' }, { membro: B, status: 'pendente' }];
     const out = aplicarFalhas(rs, [A, B]);
     expect(out[0]).toEqual({ membro: A, status: 'falhou', txHash: '0xabc', erro: SITUACAO_DESCONHECIDA });
     expect(out[1]).toEqual({ membro: B, status: 'falhou', erro: 'não enviado' });
+  });
+  it('pendente SEM txHash que traz erro da cadeia mantém o erro (não vira "não enviado")', () => {
+    const erro = 'espere a transação pendente';
+    const out = aplicarFalhas([{ membro: A, status: 'pendente', erro }], [A]);
+    expect(out[0]).toEqual({ membro: A, status: 'falhou', erro });
   });
   it('não mexe em quem já emitiu nem reenvia', () => {
     expect(aplicarFalhas([ok(A, 0n)], [A])[0]).toEqual(ok(A, 0n));

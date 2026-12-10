@@ -35,7 +35,12 @@ function Selo({ contrato }: { contrato: Endereco }) {
     return () => { vivo = false; };
   }, [contrato]);
   if (r === null) return <p className="selo">verificando…</p>;
-  if (r === true) return <p className="selo verde">✓ contrato de certificado reconhecido · registrado na {REDE.nome}</p>;
+  if (r === true) return (
+    <>
+      <p className="selo verde">✓ contrato de certificado reconhecido · registrado na {REDE.nome}</p>
+      <p className="selo-aviso"><small>Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.</small></p>
+    </>
+  );
   return (
     <p className="selo amarelo">
       {r === 'erro' ? 'Não foi possível verificar o contrato agora.' : 'Contrato não reconhecido por este site: confira no Etherscan.'}{' '}
