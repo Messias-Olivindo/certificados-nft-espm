@@ -1,5 +1,5 @@
-import { cadeiaMock } from '../contracts/mock';
 import type { Cadeia } from '../contracts/tipos';
+import { criarCadeia } from './cadeia';
+import { REDE } from './rede';
 
-// T-00 = mock; o T-02 troca pela implementação real (viem).
-export const cadeia: Cadeia = cadeiaMock;
+export const cadeia: Cadeia = criarCadeia(REDE);
