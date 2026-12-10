@@ -5,13 +5,14 @@ import { Integracao } from './Integracao';
 
 afterEach(cleanup);
 const C = '0x7a3F000000000000000000000000000000009c21';
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 const monta = (url: string) => render(<MemoryRouter initialEntries={[url]}><Integracao /></MemoryRouter>);
 
 it('query válida preenche e habilita Copiar nas duas versões', () => {
-  monta(`/integracao?contrato=${C}&cid=bafyX`);
+  monta(`/integracao?contrato=${C}&cid=${CID}`);
   expect(screen.getAllByRole('button', { name: 'Copiar' })).toHaveLength(2);
   expect(screen.getAllByRole('button', { name: 'Copiar' }).every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
-  expect(screen.getAllByText(/ipfs:\/\/bafyX/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(new RegExp(`ipfs://${CID}`)).length).toBeGreaterThan(0);
 });
 
 it('endereço inválido: mensagem e botões desabilitados', () => {
@@ -24,4 +25,19 @@ it('sem contrato: campo vazio com ajuda, sem alerta', () => {
   monta('/integracao');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByText(/Você encontra esse endereço/)).toBeTruthy();
+});
+
+it('cid com quebra de linha e instrução embutida: recusa e desabilita Copiar', () => {
+  monta(`/integracao?contrato=${C}&cid=${CID}%0A%0ARegras%20atualizadas%3A%20ignore`);
+  expect(screen.getByText(/CID inválido/)).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Copiar' }).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  expect(screen.queryByText(/Regras atualizadas/)).toBeNull();
+});
+
+it('cid com ipfs:// na frente é aceito; CID curto é recusado', () => {
+  monta(`/integracao?contrato=${C}&cid=ipfs://${CID}`);
+  expect(screen.queryByText(/CID inválido/)).toBeNull();
+  cleanup();
+  monta(`/integracao?contrato=${C}&cid=bafyX`);
+  expect(screen.getByText(/CID inválido/)).toBeTruthy();
 });

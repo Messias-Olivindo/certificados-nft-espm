@@ -1,4 +1,5 @@
 import type { DadosIntegracao } from '../contracts/tipos';
+import { URI_VALIDA } from './cid';
 
 export type VersaoPrompt = 'mostrar' | 'emitir';
 
@@ -12,12 +13,14 @@ export const FRASE_SEM_SAFEMINT = 'Nesta versão NÃO chame safeMint nem emita c
 
 export function gerarPrompt(d: DadosIntegracao, versao: VersaoPrompt): string {
   const emitir = versao === 'emitir';
-  const uri = d.uriPadrao
-    ? d.uriPadrao
+  // defesa em profundidade: URI fora do formato (ex.: com quebra de linha) = "não informado"
+  const uriPadrao = URI_VALIDA.test(d.uriPadrao) ? d.uriPadrao : '';
+  const uri = uriPadrao
+    ? uriPadrao
     : '(ainda não informado: a equipe deve informar o CID do JSON do certificado antes de começar)';
   const construir = emitir
     ? `A página de verificação: a pessoa digita o número do certificado; a página lê ownerOf, tokenURI e locked, busca o JSON num gateway IPFS e mostra a imagem e os dados. Só leitura, sem carteira.
-MAIS uma tela de emissão só para o dono do contrato: ela só libera os botões se owner() for igual à conta da MetaMask. O dono cola endereços e chama safeMint(endereço, "${d.uriPadrao || '<endereço IPFS do JSON, que a equipe informa>'}") um por vez, confirmando cada um na MetaMask.`
+MAIS uma tela de emissão só para o dono do contrato: ela só libera os botões se owner() for igual à conta da MetaMask. O dono cola endereços e chama safeMint(endereço, "${uriPadrao || '<endereço IPFS do JSON, que a equipe informa>'}") um por vez, confirmando cada um na MetaMask.`
     : `Uma página de verificação: a pessoa digita o número do certificado; a página lê ownerOf, tokenURI e locked, busca o JSON num gateway IPFS e mostra a imagem e os dados. Só leitura, sem carteira.
 ${FRASE_SEM_SAFEMINT}`;
 

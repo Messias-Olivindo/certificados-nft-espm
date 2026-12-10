@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { REDE } from '../../cadeia/rede';
 import type { Endereco } from '../../contracts/tipos';
 import { CHAIN_ID, URL_BASE } from '../../prompt/constantes';
+import { CID_VALIDO } from '../../prompt/cid';
 import { gerarPrompt, type VersaoPrompt } from '../../prompt/gerarPrompt';
 
 const ENDERECO = /^0x[0-9a-fA-F]{40}$/;
@@ -34,6 +35,7 @@ export function Integracao() {
 
   const valido = ENDERECO.test(contrato.trim());
   const cidLimpo = cid.trim().replace(/^ipfs:\/\//, '');
+  const cidOk = !cidLimpo || CID_VALIDO.test(cidLimpo);
   const dados = {
     contrato: contrato.trim() as Endereco,
     chainId: CHAIN_ID,
@@ -64,15 +66,16 @@ export function Integracao() {
           style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} />
       </label>
 
+      {!cidOk && <p role="alert" style={{ color: '#b00020' }}>CID inválido: confira o código copiado.</p>}
       {VERSOES.map(({ v, titulo }) => {
-        const texto = valido ? gerarPrompt(dados, v) : '';
+        const texto = valido && cidOk ? gerarPrompt(dados, v) : '';
         return (
           <section key={v} style={{ marginTop: 24 }}>
             <h2>{titulo}</h2>
             <pre aria-label={`Texto: ${titulo}`} style={{ maxHeight: 280, overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: '#f4f4f4', padding: 12, borderRadius: 6 }}>
               {texto || 'Preencha um endereço de contrato válido para ver o texto.'}
             </pre>
-            <button type="button" disabled={!valido} onClick={async () => { await copiar(texto); setCopiado(v); }}>
+            <button type="button" disabled={!valido || !cidOk} onClick={async () => { await copiar(texto); setCopiado(v); }}>
               {copiado === v ? 'copiado!' : 'Copiar'}
             </button>
           </section>
