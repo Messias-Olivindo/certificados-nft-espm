@@ -17,6 +17,7 @@ interface Props {
 
 export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refazer, onRefeito }: Props) {
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [custo, setCusto] = useState<Custo | null>(null);
   const [contratos, setContratos] = useState<Endereco[]>([]);
   const [ocupado, setOcupado] = useState(false);
@@ -27,7 +28,7 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
 
   async function conectar() {
     const minha = ++seq.current;
-    setErro(null); setOcupado(true); setCusto(null); setContratos([]);
+    setErro(null); setAviso(null); setOcupado(true); setCusto(null); setContratos([]);
     try {
       const c = await cadeia.conectar();
       if (minha !== seq.current) return;
@@ -36,6 +37,15 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
         return;
       }
       atualizar({ conexao: c });
+      // O contrato guardado no navegador pode ser de outra carteira: só o veredito `ok:false` descarta (erro de rede não é veredito).
+      if (estado.contrato) {
+        const v = await cadeia.checarContrato(estado.contrato).catch(() => null);
+        if (minha !== seq.current) return;
+        if (v && !v.ok) {
+          atualizar({ contrato: undefined, resultados: [] });
+          setAviso('O contrato guardado neste navegador não é desta carteira e foi descartado.');
+        }
+      }
       let custo: Custo;
       try {
         custo = await cadeia.estimar('publicar');
@@ -61,6 +71,7 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
         {ocupado ? 'Conectando…' : conexao ? 'Conectar de novo' : 'Conectar MetaMask'}
       </button>
       {erro && <p role="alert">{erro}</p>}
+      {aviso && <p role="status">{aviso}</p>}
       {conexao && (
         <dl>
           <dt>Conta</dt><dd><code title={conexao.conta}>{abreviar(conexao.conta)}</code></dd>
