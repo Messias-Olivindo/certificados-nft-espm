@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import type { DadosIntegracao } from '../contracts/tipos';
+import { gerarPrompt } from './gerarPrompt';
+
+const d: DadosIntegracao = {
+  contrato: '0x7a3F000000000000000000000000000000009c21',
+  chainId: 11155111,
+  rpc: 'https://rpc.exemplo.test',
+  explorador: 'https://explorador.exemplo.test',
+  uriPadrao: 'ipfs://bafyCIDexemplo',
+  urlBase: 'https://certificados-espm.vercel.app',
+};
+const FRASE = 'Nesta versão NÃO chame safeMint nem emita certificados';
+
+describe.each(['mostrar', 'emitir'] as const)('versão %s', (v) => {
+  const t = gerarPrompt(d, v);
+  it('traz os dados', () => {
+    for (const x of [d.contrato, '11155111', d.rpc, d.explorador, 'ipfs://bafyCIDexemplo', d.urlBase]) expect(t).toContain(x);
+  });
+  it('traz as 3 regras', () => {
+    expect(t).toContain('Só a rede de teste Sepolia (chainId 11155111); nunca dinheiro real, nunca mainnet.');
+    expect(t).toContain('Nunca peça nem aceite frase-semente nem chave privada.');
+    expect(t).toContain('Nenhum nome, RA ou e-mail no metadado do certificado.');
+  });
+  it('traz a ABI completa', () => {
+    for (const f of ['safeMint(address,string)', 'ownerOf', 'tokenURI', 'locked', 'owner']) expect(t).toContain(f);
+  });
+  it('sem CID: pede à equipe, sem ipfs:// vazio', () => {
+    const s = gerarPrompt({ ...d, uriPadrao: '' }, v);
+    expect(s).toContain('a equipe deve informar o CID');
+    expect(s).not.toContain('ipfs://undefined');
+    expect(s).not.toContain('ipfs://');
+  });
+});
+
+it('mostrar proíbe safeMint e não pede emissão', () => {
+  const t = gerarPrompt(d, 'mostrar');
+  expect(t).toContain(FRASE);
+  for (const x of ['eth_sendTransaction', 'tela de emissão', 'só para o dono', 'MetaMask']) expect(t).not.toContain(x);
+});
+
+it('emitir não traz a frase e tem tela só do dono', () => {
+  const t = gerarPrompt(d, 'emitir');
+  expect(t).not.toContain(FRASE);
+  expect(t).toContain('tela de emissão só para o dono');
+  expect(t).toContain('MetaMask');
+});
