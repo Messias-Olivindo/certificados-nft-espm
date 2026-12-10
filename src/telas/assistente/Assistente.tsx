@@ -106,14 +106,10 @@ export function Assistente() {
       </>
     );
   } else if (passo === 4) {
-    const rs = estado.resultados;
-    const feito = rs.some((r) => r.status === 'emitido' || r.status === 'pulado-ja-tem');
     corpo = (
       <>
         <TelaEmitir {...props} />
-        {feito && <p><button type="button" onClick={() => ir(5)}>Ver a prova e o kit</button></p>}
-        {/* recarregou a página: resultados voltam vazios, mas o contrato fica no localStorage */}
-        {!feito && estado.contrato && rs.length === 0 && <p><button type="button" onClick={() => ir(5)}>Já emiti antes: ver a prova e o kit</button></p>}
+        {estado.contrato && <p><button type="button" onClick={() => ir(5)}>Ver a prova (passo 5)</button></p>}
       </>
     );
   } else {

@@ -41,29 +41,30 @@ const naProva = async () => {
   expect(screen.getByText('Prova', { selector: 'li' }).getAttribute('aria-current')).toBe('step');
 };
 
+const BOTAO = 'Ver a prova (passo 5)';
+
 it('depois de emitir, o botão leva à Prova + kit', async () => {
   await irAoPasso4();
-  expect(screen.queryByText('Ver a prova e o kit')).toBeNull();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
   fireEvent.click(screen.getByRole('button', { name: /Emitir 1 certificado/ }));
-  fireEvent.click(await screen.findByText('Ver a prova e o kit'));
+  fireEvent.click(await screen.findByText(BOTAO));
   await naProva();
 });
 
-it('recarregou a página (contrato guardado, sem resultados): "Já emiti antes" leva à Prova', async () => {
+it('contrato guardado, sem resultados (retomada): o botão leva à Prova', async () => {
   await irAoPasso4();
-  fireEvent.click(screen.getByText('Já emiti antes: ver a prova e o kit'));
+  fireEvent.click(screen.getByText(BOTAO));
   await naProva();
 });
 
-it('só falhou: nenhum botão para a Prova', async () => {
+it('só falhou: o botão aparece e leva à Prova', async () => {
   const { cadeiaMock } = await import('../../contracts/mock');
   const emitir = vi.spyOn(cadeiaMock, 'emitir').mockResolvedValue([{ membro: MEMBRO as never, status: 'falhou', erro: 'recusado' }]);
   await irAoPasso4();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
   fireEvent.click(screen.getByRole('button', { name: /Emitir 1 certificado/ }));
   await screen.findByText(/recusado/);
-  expect(screen.queryByText('Ver a prova e o kit')).toBeNull();
-  expect(screen.queryByText(/Já emiti antes/)).toBeNull();
+  fireEvent.click(screen.getByText(BOTAO));
+  await naProva();
   emitir.mockRestore();
 });
