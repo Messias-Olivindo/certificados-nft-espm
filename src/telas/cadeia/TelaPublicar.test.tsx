@@ -14,6 +14,7 @@ import { TelaPublicar } from './TelaPublicar';
 
 const C = ('0x' + '1'.repeat(40)) as Endereco;
 const botao = () => screen.getByRole('button', { name: /Publicar|Publicando/ }) as HTMLButtonElement;
+const semFalta = { custoWei: 1_000_000_000_000_000n, faltaWei: 0n };
 
 beforeEach(() => { m.publicar.mockReset(); m.estimar.mockReset(); m.estimar.mockResolvedValue({ custoWei: 1_000_000_000_000_000n, faltaWei: 2_000_000_000_000_000n }); localStorage.clear(); });
 afterEach(cleanup);
@@ -70,4 +71,65 @@ it('guarda o nome da equipe no localStorage (espm.equipe)', () => {
   render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
   fireEvent.change(screen.getByLabelText(/Nome da equipe/), { target: { value: 'EQ-01' } });
   expect(localStorage.getItem('espm.equipe')).toBe('EQ-01');
+});
+
+// ---------- T-10 item 7 ----------
+it('o botão principal é "Publicar meu contrato" (1 principal, nenhum <button> cru); com Publicar outro vira secundário', () => {
+  const { container, rerender } = render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Publicar meu contrato' }).className).toContain('botao-principal');
+  expect(container.querySelectorAll('.botao-principal')).toHaveLength(1);
+  expect([...container.querySelectorAll('button')].every((b) => b.classList.contains('botao'))).toBe(true);
+  // publicado: "Publicar outro contrato" é secundário (o principal da página é o link do módulo)
+  rerender(<TelaPublicar estado={{ contrato: C, resultados: [] }} atualizar={vi.fn()} />);
+  expect(container.querySelectorAll('.botao-principal')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'Publicar outro contrato' }).className).not.toContain('botao-principal');
+  // "publicar outro" aberto: já existe contrato, então o principal da página continua sendo o link; este botão é secundário
+  fireEvent.click(screen.getByRole('button', { name: 'Publicar outro contrato' }));
+  expect(container.querySelectorAll('.botao-principal')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'Publicar meu contrato' })).toBeTruthy();
+});
+
+it('saldo curto antes de publicar: diz quanto falta e dá o link do faucet como próximo passo', async () => {
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  const aviso = (await screen.findByText(/Faltam 0.002 ETH/)).closest('[role=alert]')!;
+  expect(aviso.textContent).toMatch(/Próximo passo: pegue no faucet e volte/);
+});
+
+it('recusa na MetaMask: "Próximo passo" manda clicar de novo em Publicar meu contrato', async () => {
+  m.estimar.mockResolvedValue(semFalta);
+  m.publicar.mockRejectedValue(Object.assign(new Error('x'), { code: 4001 }));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  fireEvent.click(botao());
+  const aviso = (await screen.findByText(/Você recusou o pedido na MetaMask/)).closest('[role=alert]')!;
+  expect(aviso.textContent).toMatch(/Próximo passo: clique de novo em "Publicar meu contrato"/);
+});
+
+it('erro de rede ao publicar: "Próximo passo" manda conferir a internet e o Etherscan antes de clicar de novo', async () => {
+  m.estimar.mockResolvedValue(semFalta);
+  m.publicar.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  fireEvent.click(botao());
+  const aviso = (await screen.findByText(/Não consegui falar com a rede/)).closest('[role=alert]')!;
+  expect(aviso.textContent).toMatch(/Próximo passo: confira a sua internet, veja no Etherscan/);
+});
+
+it('saldo insuficiente ao publicar: mostra quanto falta (estimar de novo) e o link do faucet', async () => {
+  m.estimar.mockResolvedValueOnce(semFalta).mockResolvedValue({ custoWei: 3_000_000_000_000_000n, faltaWei: 1_500_000_000_000_000n });
+  m.publicar.mockRejectedValue(Object.assign(new Error('The total cost exceeds the balance of the account.'), { name: 'InsufficientFundsError' }));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Custo estimado/);
+  fireEvent.click(botao());
+  const aviso = (await screen.findByText(/não tem SepoliaETH suficiente/)).closest('[role=alert]') as HTMLElement;
+  expect(aviso.textContent).toContain('0.0015 ETH');
+  expect(aviso.querySelector('a')!.getAttribute('href')).toMatch(/faucet/);
+  expect(botao().disabled).toBe(false); // o botão volta mesmo se a estimativa demorar
+});
+
+it('uma recusa não prende o botão: ele destrava antes de a mensagem aparecer', async () => {
+  m.estimar.mockResolvedValue(semFalta);
+  m.publicar.mockRejectedValue(Object.assign(new Error('x'), { code: 4001 }));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  fireEvent.click(botao());
+  await screen.findByText(/Você recusou/);
+  expect(botao().disabled).toBe(false);
 });

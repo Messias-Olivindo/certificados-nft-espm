@@ -50,17 +50,55 @@ function ehRede(e: unknown): boolean {
   return false;
 }
 
+// Saldo curto (viem InsufficientFundsError ou texto equivalente da MetaMask).
+function ehSaldo(e: unknown): boolean {
+  let x = e as ErroLike | undefined;
+  for (let i = 0; x && typeof x === 'object' && i < 6; i++, x = x.cause as ErroLike | undefined) {
+    if (x.name === 'InsufficientFundsError') return true;
+    if (/insufficient funds|exceeds the balance|saldo insuficiente/i.test(String(x.message ?? ''))) return true;
+  }
+  return false;
+}
+
+export type CausaErro = 'recusa' | 'saldo' | 'rede' | 'outro';
+export const causaErro = (e: unknown): CausaErro => (ehRecusa(e) ? 'recusa' : ehSaldo(e) ? 'saldo' : ehRede(e) ? 'rede' : 'outro');
+
 // Nunca devolve o texto cru do erro (vem em inglês da MetaMask/fetch): traduz por tipo.
 export function mensagemErro(e: unknown, aoPublicar = false): string {
-  const causa = ehRecusa(e) ? 'recusa' : ehRede(e) ? 'rede' : 'outro';
+  const causa = causaErro(e);
   if (aoPublicar) {
-    if (causa === 'recusa') return 'Você recusou o pedido na MetaMask. Nada foi publicado. Clique em Publicar para tentar de novo.';
+    if (causa === 'recusa') return 'Você recusou o pedido na MetaMask. Nada foi publicado.';
+    if (causa === 'saldo') return 'Sua carteira não tem SepoliaETH suficiente para pagar a taxa. Nada foi publicado.';
     const motivo = causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'Não deu certo publicar agora.';
     return `${motivo} Antes de tentar de novo, confira na MetaMask e no Etherscan se o contrato não foi publicado, para não criar dois.`;
   }
   if (causa === 'recusa') return 'Você recusou o pedido na MetaMask: os demais não foram enviados.';
-  const motivo = causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'O envio parou por um erro.';
+  const motivo = causa === 'saldo' ? 'Sua carteira ficou sem SepoliaETH suficiente para pagar a taxa.' : causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'O envio parou por um erro.';
   return `${motivo} Veja a situação de cada carteira na lista abaixo. Quem aparece como "não enviado" não foi enviado; quem aparece como "situação desconhecida" precisa ser conferido no Etherscan antes de tentar de novo.`;
+}
+
+// O que o aluno faz agora (texto do "Próximo passo" do Aviso). Saldo tem link do faucet: quem monta é ErroEnvio.
+export function passoSeguinte(causa: Exclude<CausaErro, 'saldo'>, aoPublicar: boolean): string {
+  if (aoPublicar) {
+    if (causa === 'recusa') return 'clique de novo em "Publicar meu contrato" e aceite o pedido na MetaMask.';
+    if (causa === 'rede') return 'confira a sua internet, veja no Etherscan se o contrato não foi publicado e só então clique de novo em "Publicar meu contrato".';
+    return 'veja no Etherscan se o contrato não foi publicado e só então clique de novo em "Publicar meu contrato".';
+  }
+  if (causa === 'recusa') return 'clique de novo em "Tentar de novo só os que falharam" e aceite o pedido na MetaMask.';
+  if (causa === 'rede') return 'confira a sua internet e depois clique em "Tentar de novo só os que falharam".';
+  return 'olhe a situação de cada carteira na lista abaixo antes de tentar de novo.';
+}
+
+export interface ErroTela { texto: string; causa: CausaErro; aoPublicar: boolean; faltaWei?: bigint }
+
+// Monta o erro da tela. No saldo curto pergunta à cadeia quanto falta (se não conseguir, mostra sem o valor).
+export async function descreverErro(e: unknown, aoPublicar: boolean, estimar: () => Promise<{ faltaWei: bigint }>): Promise<ErroTela> {
+  const causa = causaErro(e);
+  let faltaWei: bigint | undefined;
+  if (causa === 'saldo') {
+    try { faltaWei = (await estimar()).faltaWei; } catch { /* sem o valor: o faucet continua no passo */ }
+  }
+  return { texto: mensagemErro(e, aoPublicar), causa, aoPublicar, faltaWei };
 }
 
 // Marcador no localStorage (CHAVE_ENVIO): se a aba recarregar no meio do envio, a tela pode ter perdido o estado.
