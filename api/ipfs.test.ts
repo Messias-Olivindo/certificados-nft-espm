@@ -204,9 +204,6 @@ describe('campos-invalidos → 400, sem chamar o Pinata', () => {
     expect(chamadas).toEqual([]);
   });
 
-  it('corpo que não é JSON', async () => {
-    await recusa('{"codigoTurma":', 400, 'campos-invalidos', true);
-  });
 });
 
 describe('Pinata falhou / limite (sem repassar o corpo)', () => {
@@ -267,5 +264,51 @@ describe('Pinata falhou / limite (sem repassar o corpo)', () => {
     }];
     await recusa(pedido(), 429, 'limite-atingido');
     expect(lido).not.toHaveBeenCalled();
+  });
+});
+
+// T07-35 (CTO decidiu 20:36): código → prazo → forma/limites → arte → dado pessoal → Pinata.
+describe('ordem das recusas', () => {
+  const errado = 'fake-codigo-turma-errado';
+  it.each([
+    ['campo inválido', { ...pedido({ campos: [] }), codigoTurma: errado }],
+    ['dado pessoal', { ...pedido({ descricao: 'fulano@espm.br' }), codigoTurma: errado }],
+    ['arte inválida', { ...pedido({ fundo: { tipo: 'arte', base64: GIF } }), codigoTurma: errado }],
+    ['corpo gigante', { ...pedido(), codigoTurma: errado, lixo: 'x'.repeat(LIMITES.corpo) }],
+  ])('código errado + %s → 401', async (_, corpo) => {
+    await recusa(corpo, 401, 'codigo-invalido');
+    expect(chamadas).toEqual([]);
+  });
+
+  it('código errado + prazo vencido + dado pessoal → 401 (não revela o prazo)', async () => {
+    vi.setSystemTime(new Date('2026-12-20T12:00:00-03:00'));
+    await recusa({ ...pedido({ descricao: 'fulano@espm.br' }), codigoTurma: errado }, 401, 'codigo-invalido');
+  });
+
+  it.each([['vazio', ''], ['texto', 'não é json'], ['JSON cortado', '{"codigoTurma":'], ['null', 'null']])(
+    'corpo %s (não-JSON = código ausente) → 401',
+    async (_, cru) => {
+      await recusa(cru, 401, 'codigo-invalido', true);
+      expect(chamadas).toEqual([]);
+    },
+  );
+
+  it('código certo + prazo vencido + pedido inválido → envio-encerrado', async () => {
+    vi.setSystemTime(new Date('2026-12-20T12:00:00-03:00'));
+    await recusa(pedido({ campos: [] }), 403, 'envio-encerrado');
+  });
+
+  it('código certo + prazo ok + campo inválido E dado pessoal → campos-invalidos', async () => {
+    await recusa(pedido({ campos: [], descricao: 'fulano@espm.br' }), 400, 'campos-invalidos');
+  });
+
+  it('arte inválida E dado pessoal → arte-invalida', async () => {
+    await recusa(pedido({ fundo: { tipo: 'arte', base64: GIF }, descricao: 'fulano@espm.br' }), 400, 'arte-invalida');
+  });
+
+  it('dado pessoal E sem PINATA_JWT → dado-pessoal', async () => {
+    vi.stubEnv('PINATA_JWT', undefined);
+    await recusa(pedido({ descricao: 'fulano@espm.br' }), 422, 'dado-pessoal');
+    expect(chamadas).toEqual([]);
   });
 });

@@ -4,7 +4,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { ErroIpfs, RespostaIpfs } from '../src/contracts/certificado';
 import {
-  LIMITES, classificarErroPinata, lerArte, montarJson, montarSvg, prazoEncerrado, procurarDadoPessoal, validarPedido,
+  LIMITES, PINATA_ORCAMENTO_MS, classificarErroPinata, lerArte, montarJson, montarSvg, prazoEncerrado, procurarDadoPessoal,
+  validarPedido,
 } from '../src/certificado/index.ts';
 
 const PINATA_URL = 'https://api.pinata.cloud/pinning/pinFileToIPFS';
@@ -52,14 +53,23 @@ function mesmoCodigo(recebido: string, esperado: string): boolean {
 
 type Subida = { ok: true; cid: string } | { ok: false; erro: 'limite-atingido' | 'pinata-falhou' };
 
-async function subir(jwt: string, conteudo: string, arquivo: string, tipo: string): Promise<Subida> {
+// Rejeita quando o sinal aborta: põe a leitura do corpo sob o mesmo orçamento do fetch.
+function quandoAbortar(sinal: AbortSignal): Promise<never> {
+  return new Promise((_, rejeitar) => {
+    if (sinal.aborted) rejeitar(sinal.reason);
+    else sinal.addEventListener('abort', () => rejeitar(sinal.reason), { once: true });
+  });
+}
+
+// `sinal` é o orçamento compartilhado pelos 2 uploads: estourou (TimeoutError) → cai no catch → pinata-falhou.
+async function subir(jwt: string, conteudo: string, arquivo: string, tipo: string, sinal: AbortSignal): Promise<Subida> {
   const form = new FormData();
   form.append('file', new Blob([conteudo], { type: tipo }), arquivo);
   form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }));
   try {
-    const r = await fetch(PINATA_URL, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, body: form });
+    const r = await fetch(PINATA_URL, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, body: form, signal: sinal });
     if (!r.ok) return { ok: false, erro: classificarErroPinata(r.status) }; // corpo do erro nunca é lido
-    const dados: unknown = await r.json();
+    const dados: unknown = await Promise.race([r.json(), quandoAbortar(sinal)]);
     const cid = typeof dados === 'object' && dados !== null ? (dados as { IpfsHash?: unknown }).IpfsHash : undefined;
     return typeof cid === 'string' && CID.test(cid) ? { ok: true, cid } : { ok: false, erro: 'pinata-falhou' };
   } catch {
@@ -67,24 +77,24 @@ async function subir(jwt: string, conteudo: string, arquivo: string, tipo: strin
   }
 }
 
+// Ordem (CTO decidiu 20:36, decisoes.md T07-35): código → prazo → forma/limites → arte → dado pessoal → Pinata.
+// Quem não tem o código não aprende prazo, limite nem regra de dado pessoal.
 export async function POST(req: Request): Promise<Response> {
-  const bruto = await req.text().catch(() => null);
-  if (bruto === null) return erro('campos-invalidos');
-  if (bruto.length > LIMITES.corpo) return erro('arte-grande');
-  let corpo: unknown;
+  const bruto = await req.text().catch(() => '');
+  let corpo: unknown = null;
   try {
     corpo = JSON.parse(bruto);
   } catch {
-    return erro('campos-invalidos');
+    // corpo que não é JSON (ou ilegível) = código ausente
   }
 
   const esperado = process.env.CODIGO_TURMA;
-  if (!esperado) return erro('codigo-invalido');
   const recebido = typeof corpo === 'object' && corpo !== null ? (corpo as { codigoTurma?: unknown }).codigoTurma : undefined;
-  if (!mesmoCodigo(typeof recebido === 'string' ? recebido : '', esperado)) return erro('codigo-invalido');
+  if (!esperado || !mesmoCodigo(typeof recebido === 'string' ? recebido : '', esperado)) return erro('codigo-invalido');
 
   if (prazoEncerrado(process.env.ATE, Date.now())) return erro('envio-encerrado');
 
+  if (bruto.length > LIMITES.corpo) return erro('arte-grande');
   const v = validarPedido(corpo);
   if (!v.ok) return erro('campos-invalidos', v.detalhe, v.campoId);
   const pedido = v.pedido;
@@ -100,9 +110,10 @@ export async function POST(req: Request): Promise<Response> {
   const jwt = process.env.PINATA_JWT;
   if (!jwt) return erro('pinata-falhou');
 
-  const arte = await subir(jwt, montarSvg(pedido.fundo, pedido.campos), 'certificado.svg', 'image/svg+xml');
+  const sinal = AbortSignal.timeout(PINATA_ORCAMENTO_MS);
+  const arte = await subir(jwt, montarSvg(pedido.fundo, pedido.campos), 'certificado.svg', 'image/svg+xml', sinal);
   if (!arte.ok) return erro(arte.erro);
-  const json = await subir(jwt, JSON.stringify(montarJson(pedido, arte.cid)), 'certificado.json', 'application/json');
+  const json = await subir(jwt, JSON.stringify(montarJson(pedido, arte.cid)), 'certificado.json', 'application/json', sinal);
   if (!json.ok) return erro(json.erro);
   return responder({ ok: true, cidArte: arte.cid, cidJson: json.cid });
 }
