@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Campo } from '../../contracts/certificado';
 import { Aviso } from '../../ui/Aviso';
 import type { ResultadoPrevia } from './montarPrevia';
@@ -7,6 +7,7 @@ interface Props {
   previa: ResultadoPrevia;
   campos: Campo[];
   selecionado: string | null;
+  travado: boolean; // envio em curso: as alças desabilitam
   onSelecionar: (id: string) => void;
   onMover: (id: string, x: number, y: number) => void;
 }
@@ -15,9 +16,12 @@ const ROLAGEM = new Set(['Home', 'End', 'PageUp', 'PageDown']);
 const limitar = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10; // 0-100, 1 casa
 
 // Prévia = o mesmo montarSvg do servidor, mostrada como <img> (a arte não executa script). As alças ficam por cima.
-export function Previa({ previa, campos, selecionado, onSelecionar, onMover }: Props) {
+export function Previa({ previa, campos, selecionado, travado, onSelecionar, onMover }: Props) {
   const caixa = useRef<HTMLDivElement>(null);
   const arrastando = useRef<string | null>(null);
+
+  // arrasto em curso quando o envio começa: solta já, senão ele acorda no primeiro movimento depois da resposta
+  useEffect(() => { if (travado) arrastando.current = null; }, [travado]);
 
   function mover(id: string, e: PointerEvent) {
     const r = caixa.current?.getBoundingClientRect();

@@ -161,7 +161,7 @@ export function Criar() {
               </>
             )}
           </Card>
-          <Previa previa={previa} campos={campos} selecionado={selecionado} onSelecionar={setSelecionado}
+          <Previa previa={previa} campos={campos} selecionado={selecionado} travado={enviando} onSelecionar={setSelecionado}
             onMover={(id, x, y) => setCampos((cs) => cs.map((c) => (c.id === id ? { ...c, x, y } : c)))} />
           {[...claroNoClaro].map((id) => (
             <Aviso key={id} tipo="info">

@@ -811,6 +811,25 @@ describe('(8) alça desabilitada não arrasta durante o envio (D1)', () => {
     expect(alca().getAttribute('aria-label')).toBe(noEnvio);
     expect(screen.getByText(/Pronto!/)).toBeTruthy();
   });
+  // T09-36 (c2): o arrasto começa antes do envio e NÃO há movimento durante ele; o movimento só vem depois da resposta
+  it('segura a alça, envia sem mover, e só mexe depois da resposta: a alça não pula e o Pronto! fica', async () => {
+    let soltar: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise<Response>((ok) => { soltar = ok; }));
+    montar();
+    codigo();
+    const caixaPrevia = document.querySelector('.criar-previa-caixa') as HTMLElement;
+    vi.spyOn(caixaPrevia, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    const alca = () => screen.getByRole('button', { name: /^Mover: Emissor, x / });
+    fireEvent.pointerDown(alca(), { pointerId: 1, clientX: 100, clientY: 50 });
+    const noEnvio = alca().getAttribute('aria-label');
+    fireEvent.click(enviar()); // sem nenhum pointerMove
+    expect(alca().matches(':disabled')).toBe(true);
+    await act(async () => { soltar(json(SUCESSO)); });
+    await screen.findByText(/Pronto!/);
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(alca().getAttribute('aria-label')).toBe(noEnvio);
+    expect(screen.getByText(/Pronto!/)).toBeTruthy();
+  });
 });
 
 describe('(5) dado pessoal na descrição destaca a descrição (T09-20)', () => {
