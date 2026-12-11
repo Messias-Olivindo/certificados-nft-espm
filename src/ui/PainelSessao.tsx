@@ -20,7 +20,7 @@ export function PainelSessao() {
         <dt>Contrato</dt>
         <dd>
           {contrato
-            ? <a href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">{abreviar(contrato)}</a>
+            ? <a className="ui-link-alvo" href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">{abreviar(contrato)}</a>
             : '— ainda não publicado'}
         </dd>
         <dt>Arte</dt>

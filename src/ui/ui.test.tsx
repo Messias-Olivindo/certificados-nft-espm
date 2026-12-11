@@ -10,6 +10,7 @@ import { Botao } from './Botao';
 import { Campo } from './Campo';
 import { Card } from './Card';
 import { Modulo } from './Modulo';
+import { Requisitos } from '../telas/inicio/Requisitos';
 import { PainelSessao } from './PainelSessao';
 
 vi.mock('../cadeia', async () => ({ cadeia: (await import('../contracts/mock')).cadeiaMock }));
@@ -149,4 +150,19 @@ it('AjudaTermo: outras teclas não fecham', () => {
   detalhes.open = true;
   fireEvent.keyDown(detalhes.querySelector('summary')!, { key: 'a' });
   expect(detalhes.open).toBe(true);
+});
+
+// T08-22: links do painel e "Publicar o contrato" com alvo de 44 px (regra no CSS + classe no componente).
+it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel e "Publicar o contrato" levam a classe', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
+  const regra = css.split('\n').find((l) => l.startsWith('.ui-link-alvo {')) ?? '';
+  expect(regra).toMatch(/min-height:\s*44px/);
+  expect(regra).toMatch(/min-width:\s*44px/);
+  expect(regra).toMatch(/display:\s*inline-flex/);
+  gravar({ contrato: CONTRATO });
+  const painel = render(<PainelSessao />);
+  expect(painel.container.querySelector('a.ui-link-alvo')).toBeTruthy();
+  cleanup();
+  const req = render(<MemoryRouter><Requisitos conexao={undefined} contrato={undefined} /></MemoryRouter>);
+  expect(req.container.querySelector('a.ui-link-alvo')?.textContent).toBe('Publicar o contrato');
 });
