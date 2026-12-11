@@ -56,6 +56,8 @@ export function Integracao() {
   const formatoOk = ENDERECO.test(contrato.trim());
   const valido = formatoOk && (semChecksum(contrato.trim()) || isAddress(contrato.trim(), { strict: true }));
   const erroDigitacao = formatoOk && !valido;
+  // a URL vence ao abrir, mas não em silêncio: avisa quando o endereço digitado não é o da Sessão
+  const outroContrato = !!sessao.contrato && formatoOk && contrato.trim().toLowerCase() !== sessao.contrato.toLowerCase();
   const cidLimpo = cid.trim().replace(/^ipfs:\/\//, '');
   const cidOk = !cidLimpo || CID_VALIDO.test(cidLimpo);
   const dados = {
@@ -76,6 +78,12 @@ export function Integracao() {
         ajuda={contrato.trim() ? undefined : 'Você encontra esse endereço no assistente, depois de publicar o contrato.'} />
       {contrato.trim() && !formatoOk && <Aviso tipo="erro">Endereço inválido: use 0x seguido de 40 letras e números.</Aviso>}
       {erroDigitacao && <Aviso tipo="erro">Endereço com erro de digitação, confira.</Aviso>}
+      {outroContrato && (
+        <Aviso tipo="info">
+          Este não é o contrato da sua sessão.
+          <p><Botao onClick={() => setContrato(sessao.contrato ?? '')}>Usar o da sessão</Botao></p>
+        </Aviso>
+      )}
 
       <Campo rotulo="Código (CID) do JSON do certificado (opcional)" value={cid} onChange={(e) => setCid(e.target.value)} placeholder="bafy…" />
       {!cidOk && <Aviso tipo="erro">CID inválido: confira o código copiado.</Aviso>}
@@ -88,7 +96,7 @@ export function Integracao() {
             <pre className="integ-texto" aria-label={`Texto: ${titulo}`}>
               {texto || 'Preencha um endereço de contrato válido para ver o texto.'}
             </pre>
-            <Botao disabled={!valido || !cidOk} onClick={async () => { const ok = await copiar(texto); setCopiado(ok ? v : null); setFalhou(ok ? null : v); }}>
+            <Botao variante={v === 'mostrar' ? 'principal' : 'secundario'} disabled={!valido || !cidOk} onClick={async () => { const ok = await copiar(texto); setCopiado(ok ? v : null); setFalhou(ok ? null : v); }}>
               {copiado === v ? 'copiado!' : 'Copiar'}
             </Botao>
             {falhou === v && <Aviso tipo="erro">Não consegui copiar: selecione o texto e use Ctrl+C</Aviso>}

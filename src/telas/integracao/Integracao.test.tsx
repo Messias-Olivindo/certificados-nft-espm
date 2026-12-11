@@ -120,3 +120,44 @@ it('sem <small> e sem font-size abaixo de 16 px', () => {
     expect(px).toBeGreaterThanOrEqual(16);
   }
 });
+
+// ---- T-11 volta 1: 1 botão principal; a URL não troca o contrato da Sessão em silêncio ----
+const B = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
+const campoContrato = () => screen.getByLabelText(/Endereço do contrato/) as HTMLInputElement;
+const comSessao = (c?: string) => { localStorage.clear(); if (c) gravar({ contrato: c as `0x${string}` }); };
+
+it('exatamente 1 botão principal, o do bloco "Mostrar e verificar"', () => {
+  comSessao();
+  const { container } = monta(`/integracao?contrato=${C}`);
+  const principais = container.querySelectorAll('.botao-principal');
+  expect(principais).toHaveLength(1);
+  expect(principais[0].closest('section')!.querySelector('h2')!.textContent).toBe('Mostrar e verificar');
+});
+
+it('URL com contrato diferente do da Sessão: aviso, botão e o texto volta para o da sessão', () => {
+  comSessao(C);
+  monta(`/integracao?contrato=${B}`);
+  expect(campoContrato().value).toBe(B);
+  expect(screen.getByText(/Este não é o contrato da sua sessão\./)).toBeTruthy();
+  expect(screen.getAllByLabelText(/^Texto:/)[0].textContent).toContain(B);
+  fireEvent.click(screen.getByRole('button', { name: 'Usar o da sessão' }));
+  expect(campoContrato().value).toBe(C);
+  expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
+  const texto = screen.getAllByLabelText(/^Texto:/)[0].textContent!;
+  expect(texto).toContain(C);
+  expect(texto).not.toContain(B);
+  comSessao();
+});
+
+it('sem aviso: Sessão sem contrato, mesmo contrato em outra caixa, endereço incompleto', () => {
+  comSessao();
+  monta(`/integracao?contrato=${B}`);
+  expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
+  cleanup();
+  comSessao(C);
+  monta(`/integracao?contrato=${C.toLowerCase()}`);
+  expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
+  fireEvent.change(campoContrato(), { target: { value: '0x5aAeb' } });
+  expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
+  comSessao();
+});
