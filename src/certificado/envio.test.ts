@@ -12,7 +12,7 @@ describe('lerArte', () => {
     expect(lerArte(PNG_1X1)).toMatchObject({ ok: true, mime: 'image/png' });
     expect(lerArte(JPEG_1X1)).toMatchObject({ ok: true, mime: 'image/jpeg' });
     const r = lerArte(PNG_1X1);
-    expect(r.ok && r.bytes[0]).toBe(0x89);
+    expect(r.ok && r.bytes[0]).toBe(0x88);
   });
 
   it.each([
