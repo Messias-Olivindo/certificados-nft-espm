@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -36,10 +36,17 @@ it('/integracao fica fora da moldura de módulo (sem painel da sessão)', () => 
   expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
 });
 
-it('rota desconhecida cai no início', () => {
-  montar('/xyz');
+it.each(['/xyz', '/criar/x', '/api'])('T08-09: %s mostra "Página não encontrada" com link para o início', (rota) => {
+  montar(rota);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Página não encontrada');
+  expect(screen.getByRole('link', { name: 'Voltar ao início' }).getAttribute('href')).toBe('/');
+  expect(screen.queryByText('Certificados ESPM')).toBeNull();
+});
+
+it('rotas válidas não viram "não encontrada" (a / segue sendo o início)', () => {
+  montar('/');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Certificados ESPM');
-  expect(screen.getAllByRole('region').length).toBeGreaterThanOrEqual(5);
+  expect(within(screen.getByRole('list')).getAllByRole('region')).toHaveLength(5);
 });
 
 // T08-17: a página pública e o embed não tocam na carteira (0 request, 0 ouvinte).

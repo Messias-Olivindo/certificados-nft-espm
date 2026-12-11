@@ -1,8 +1,9 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { usarCarteiraViva } from './sessao/carteira';
 import { CriarStub } from './telas/inicio/CriarStub';
 import { EmitirModulo } from './telas/inicio/EmitirModulo';
 import { Inicio } from './telas/inicio/Inicio';
+import { NaoEncontrada } from './telas/inicio/NaoEncontrada';
 import { ProvaModulo } from './telas/inicio/ProvaModulo';
 import { PublicarModulo } from './telas/inicio/PublicarModulo';
 import { Integracao } from './telas/integracao/Integracao';
@@ -20,7 +21,7 @@ export function App() {
       <Route path="/prova" element={<ProvaModulo />} />
       <Route path="/c/:contrato/:id" element={<PaginaPublica />} />
       <Route path="/integracao" element={<Integracao />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NaoEncontrada />} />
     </Routes>
   );
 }
