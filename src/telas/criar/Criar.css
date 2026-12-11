@@ -11,10 +11,13 @@
 .criar-nota { margin: .25rem 0; color: var(--azul); font-size: 1rem; }
 
 /* Prévia: 1600:1131, largura fluida; as alças ficam por cima da imagem */
-.criar-previa-caixa { position: relative; width: 100%; aspect-ratio: 1600 / 1131; background: #fff; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; touch-action: none; }
+.criar-previa-caixa { position: relative; width: 100%; aspect-ratio: 1600 / 1131; background: #fff; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; }
 .criar-previa-img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
-.criar-previa .criar-alca { position: absolute; transform: translate(-50%, -50%); width: 44px; min-height: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px dashed var(--destaque); background: rgba(26, 95, 208, .12); color: var(--destaque); touch-action: none; cursor: grab; }
-.criar-previa .criar-alca-ativa { background: rgba(26, 95, 208, .3); border-style: solid; z-index: 2; }
+.criar-previa .criar-alca { position: absolute; transform: translate(-50%, -50%); width: 44px; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; touch-action: none; cursor: grab; } /* área de toque de 44 px; só o marcador de 22 px aparece, para não cobrir o texto */
+.criar-previa .criar-alca:not(:disabled):hover { background: transparent; }
+.criar-alca span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--destaque); background: rgba(255, 255, 255, .85); color: var(--destaque); font-size: 12px; line-height: 1; }
+.criar-previa .criar-alca-ativa { z-index: 2; }
+.criar-alca-ativa span { background: var(--destaque); color: #fff; }
 .criar-previa .criar-alca:active { cursor: grabbing; }
 
 /* Lista de campos */
