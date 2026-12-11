@@ -1,7 +1,7 @@
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
 import { CHAVE_ENVIO } from './rastros';
 
-const mesmo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const mesmo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // Junta resultados por membro (o novo substitui o antigo, mantendo a posição).
 export function mesclar(base: ResultadoEmissao[], novos: ResultadoEmissao[]): ResultadoEmissao[] {

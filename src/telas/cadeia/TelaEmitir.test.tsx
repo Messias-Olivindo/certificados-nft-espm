@@ -31,7 +31,10 @@ function montar(estado = base, trava?: string) {
 const botao = () => screen.getByRole('button', { name: /^Entreg(ar|ando)/ }) as HTMLButtonElement;
 const resolvido = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); };
 
-beforeEach(() => { m.emitir.mockReset(); m.validar.mockReset(); m.estimar.mockReset(); localStorage.clear(); });
+beforeEach(() => {
+  m.emitir.mockReset(); m.validar.mockReset(); m.estimar.mockReset(); localStorage.clear();
+  m.estimar.mockResolvedValue({ custoWei: 0n, faltaWei: 0n }); // sem isto o aviso de saldo (item 4b) leria `undefined` do mock
+});
 afterEach(cleanup);
 
 it('(a) o 2º falha e o 3º emite: tela mostra [emitido, falhou, emitido] e segue', async () => {
@@ -301,4 +304,79 @@ it('item 7: saldo insuficiente e a cadeia não consegue estimar: o aviso e o fau
   fireEvent.click(botao());
   await waitFor(() => expect(screen.getByText(/ficou sem SepoliaETH/)).toBeTruthy());
   expect(screen.getByRole('link', { name: 'faucet' })).toBeTruthy();
+});
+
+// ---------- T-10 volta 1, item 4 (b, c): saldo na Emitir ----------
+const FALTA = { custoWei: 3_000_000_000_000_000n, faltaWei: 2_000_000_000_000_000n };
+
+it('4b: falta saldo para o lote → aviso com "0.002 ETH", o N de membros e o link do faucet; o botão NÃO trava', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  m.estimar.mockResolvedValue(FALTA);
+  montar();
+  const aviso = (await screen.findByText(/Faltam 0\.002 ETH na sua carteira para entregar a 2 membros/)).closest('[role=alert]') as HTMLElement;
+  expect(m.estimar).toHaveBeenCalledWith({ emitir: 2 });
+  const faucet = aviso.querySelector('a') as HTMLAnchorElement;
+  expect(faucet.getAttribute('href')).toMatch(/faucet/);
+  expect(faucet.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(botao().disabled).toBe(false);
+});
+
+it('4b: faltaWei 0 (inclui saldo = custo) → sem aviso; estimar que rejeita ou devolve undefined → sem aviso e sem erro', async () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  montar();
+  await resolvido();
+  expect(m.estimar).toHaveBeenCalledWith({ emitir: 1 });
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+  cleanup();
+  m.estimar.mockRejectedValue(new Error('rpc fora'));
+  montar();
+  await resolvido();
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+  expect(botao().disabled).toBe(false);
+  cleanup();
+  m.estimar.mockReset(); // o mock devolve undefined
+  montar();
+  await resolvido();
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+});
+
+it('4b: com erro de linha ou sem endereço não estima; resposta atrasada de uma lista antiga é descartada', async () => {
+  m.validar.mockReturnValue({ validos: [A], erros: [{ linha: 2, texto: 'x', motivo: 'endereço inválido' }] });
+  montar();
+  await resolvido();
+  expect(m.estimar).not.toHaveBeenCalled();
+  cleanup();
+  let respostaAntiga!: (c: typeof FALTA) => void;
+  m.estimar.mockImplementationOnce(() => new Promise((r) => { respostaAntiga = r; })).mockResolvedValue({ custoWei: 0n, faltaWei: 0n });
+  m.validar.mockReturnValue(validarOk([A]));
+  montar();
+  m.validar.mockReturnValue(validarOk([A, B]));
+  fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'duas' } });
+  await resolvido();
+  await act(async () => respostaAntiga(FALTA)); // chega depois: era para 1 membro
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+});
+
+it('4b: linha que falhou com "Saldo insuficiente" → depois do envio aparece o aviso de saldo com o faucet', async () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  m.emitir.mockResolvedValue([{ membro: A, status: 'falhou', erro: 'Saldo insuficiente na carteira. Pegue ETH de teste no faucet: https://x/faucet' }]);
+  m.estimar.mockResolvedValue(FALTA);
+  montar();
+  fireEvent.click(botao());
+  const aviso = (await screen.findByText(/ficou sem SepoliaETH/)).closest('[role=alert]') as HTMLElement;
+  expect(aviso.textContent).toContain('0.002 ETH');
+  expect(aviso.querySelector('a')!.getAttribute('href')).toMatch(/faucet/);
+});
+
+it('4c (B4): o saldo acaba no meio do lote de 3 → estima só os 2 que falharam, não os 3', async () => {
+  m.validar.mockReturnValue(validarOk([A, B, C]));
+  m.emitir.mockImplementation(async (_c, ms: Endereco[], _u, prog: (r: ResultadoEmissao) => void) => {
+    prog({ membro: ms[0], status: 'emitido', tokenId: 0n, txHash: '0xa' });
+    throw Object.assign(new Error('insufficient funds'), { name: 'InsufficientFundsError' });
+  });
+  m.estimar.mockResolvedValue({ custoWei: 3n, faltaWei: 2_000_000_000_000_000n });
+  montar();
+  fireEvent.click(botao());
+  await waitFor(() => expect(screen.getByText(/ficou sem SepoliaETH/)).toBeTruthy());
+  expect(m.estimar).toHaveBeenLastCalledWith({ emitir: 2 });
 });

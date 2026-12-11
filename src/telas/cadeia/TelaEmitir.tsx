@@ -1,5 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatEther } from 'viem';
 import { cadeia } from '../../cadeia';
+import { REDE } from '../../cadeia/rede';
 import type { Endereco, ResultadoEmissao, StatusEmissao } from '../../contracts/tipos';
 import { AjudaTermo } from '../../ui/AjudaTermo';
 import { Aviso } from '../../ui/Aviso';
@@ -7,7 +9,7 @@ import { Botao } from '../../ui/Botao';
 import { Campo } from '../../ui/Campo';
 import { CID_VALIDO, limparCid } from './cid';
 import { ErroEnvio } from './ErroEnvio';
-import { aplicarFalhas, descreverErro, ehIncerto, guardarEnvio, lerEnvio, mesclar, type ErroTela } from './envio';
+import { aplicarFalhas, causaErro, descreverErro, ehIncerto, guardarEnvio, lerEnvio, mesclar, mesmo, type ErroTela } from './envio';
 import type { PropsTela } from './props';
 import './cadeia.css';
 
@@ -34,6 +36,20 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   const cid = limparCid(estado.cidJson);
   const cidOk = CID_VALIDO.test(cid);
   const v = useMemo(() => cadeia.validarEnderecos(texto, contrato), [texto, contrato]);
+
+  // Aviso (não bloqueio) de saldo: o app estima 250.000 gas por emissão e a carteira pode pedir mais.
+  const quantos = contrato && v.erros.length === 0 ? v.validos.length : 0;
+  const [saldo, setSaldo] = useState<{ quantos: number; faltaWei: bigint } | null>(null);
+  useEffect(() => {
+    if (quantos === 0) return;
+    let vivo = true; // resposta atrasada (a lista mudou) é descartada
+    Promise.resolve().then(() => cadeia.estimar({ emitir: quantos })).then(
+      (c) => vivo && setSaldo({ quantos, faltaWei: c?.faltaWei ?? 0n }),
+      () => vivo && setSaldo(null), // sem estimativa: não é bloqueio
+    );
+    return () => { vivo = false; };
+  }, [quantos]);
+  const faltaWei = saldo && saldo.quantos === quantos && quantos > 0 ? saldo.faltaWei : 0n;
 
   // pendente sem envio rodando, ou tx de situação desconhecida: o aluno confere antes de emitir de novo
   const interrompido = !enviando && !envioEmCurso.ativo && linhas.some((r) => r.status === 'pendente' || ehIncerto(r));
@@ -66,7 +82,11 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
     enviandoRef.current = false;
     setEnviando(false);
     publicar();
-    if (erro !== undefined) setAviso(await descreverErro(erro, false, () => cadeia.estimar({ emitir: alvos.length })));
+    // Saldo que acaba no meio do lote (erro do envio ou linha "Saldo insuficiente"): estima só os que FALHARAM.
+    const linhaSemSaldo = atual.find((r) => alvos.some((a) => mesmo(a, r.membro)) && r.status === 'falhou' && r.erro && causaErro(new Error(r.erro)) === 'saldo');
+    const causa = erro ?? (linhaSemSaldo ? new Error(linhaSemSaldo.erro) : undefined);
+    const falharam = atual.filter((r) => r.status === 'falhou' && alvos.some((a) => mesmo(a, r.membro))).length;
+    if (causa !== undefined) setAviso(await descreverErro(causa, false, () => cadeia.estimar({ emitir: Math.max(1, falharam) })));
   }
 
   function emitir() {
@@ -120,6 +140,14 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
       {cid === '' && <Aviso tipo="erro">Ainda não há código do JSON: crie a arte ou use "Já tenho os códigos (CID)".</Aviso>}
       {cid !== '' && !cidOk && <Aviso tipo="erro">O código guardado não parece certo (formato inválido). Troque pelo painel "Já tenho os códigos (CID)".</Aviso>}
       {cidOk && <p>Endereço gravado em cada certificado: <code>ipfs://{cid}</code>. Depois de emitido, não dá para trocar. Para usar outro código, troque pelo painel "Já tenho os códigos (CID)", que confere antes.</p>}
+      {faltaWei > 0n && (
+        <Aviso
+          tipo="erro"
+          proximoPasso={<>pegue SepoliaETH grátis no <a className="cadeia-link" href={REDE.faucet} target="_blank" rel="noopener noreferrer">faucet</a> e confira de novo.</>}
+        >
+          <strong>Faltam {formatEther(faltaWei)} ETH na sua carteira para entregar a {quantos} {quantos === 1 ? 'membro' : 'membros'}.</strong>
+        </Aviso>
+      )}
       <p>
         <Botao variante="principal" onClick={emitir} disabled={!podeEmitir} aria-describedby={travaConferencia ? 'motivo-trava' : undefined}>
           {rotulo}
