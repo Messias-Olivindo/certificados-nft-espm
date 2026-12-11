@@ -203,3 +203,21 @@ it('/prova pede carteira e contrato antes de mostrar a prova', async () => {
   montar('/prova');
   await naProva();
 });
+
+// ---------- T08-15: o Conectar não some no meio da conexão ----------
+it.each(['/emitir', '/prova'])('%s: com carteira e contrato já gravados na abertura, não pede para conectar', (rota) => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  montar(rota);
+  expect(screen.queryByRole('heading', { name: 'Conectar a carteira' })).toBeNull();
+});
+
+it.each(['/emitir', '/prova'])('%s: contrato de outra conta é descartado ao conectar, e o aviso fica na tela', async (rota) => {
+  vi.spyOn(cadeiaMock, 'checarContrato').mockResolvedValue({ ok: false });
+  gravar({ contrato: CONTRATO });
+  montar(rota);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  expect(await screen.findByText('O contrato guardado neste navegador não é desta carteira e foi descartado.')).toBeTruthy();
+  await waitFor(() => expect(lerSessao().contrato).toBeUndefined());
+  expect(screen.getByText(/^Conectado: conta /)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Conectar a carteira' })).toBeTruthy();
+});
