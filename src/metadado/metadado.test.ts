@@ -176,15 +176,26 @@ describe('conferirCids com os gateways da rede (429 e ordem)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ocupado())); imagens(() => true);
     expect(await conferirCids('bafyA', 'bafyJ')).toMatchObject({ json: 'falhou', arte: 'ok', liberaEmissao: false });
   });
+  it('T10-08: duas conferências seguidas do mesmo par pedem URLs de arte DIFERENTES (o navegador não reaproveita o cache)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => JSON_OK()));
+    const urls = imagens(() => true);
+    await conferirCids('bafyA', 'bafyJ');
+    await conferirCids('bafyA', 'bafyJ');
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).not.toBe(urls[1]);
+    urls.forEach((u) => expect(u.startsWith(REDE.gatewaysIpfs[0] + 'bafyA')).toBe(true));
+  });
   it('a arte (<img>) tenta os 3 gateways em ordem e para no primeiro que carrega', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => JSON_OK()));
     const urls = imagens((u) => u.startsWith(REDE.gatewaysIpfs[2]));
     expect((await conferirCids('bafyA', 'bafyJ')).arte).toBe('ok');
-    expect(urls).toEqual(REDE.gatewaysIpfs.map((g) => g + 'bafyA'));
+    expect(urls).toHaveLength(3);
+    urls.forEach((u, i) => expect(u.startsWith(REDE.gatewaysIpfs[i] + 'bafyA')).toBe(true)); // prefixo: o sufixo ?conferir= é único por chamada
     urls.length = 0;
     imagens(() => true);
     vi.stubGlobal('Image', class { onload?: () => void; set src(u: string) { urls.push(u); queueMicrotask(() => this.onload?.()); } });
     await conferirCids('bafyA', 'bafyJ');
-    expect(urls).toEqual([REDE.gatewaysIpfs[0] + 'bafyA']); // o 1º serviu: não pergunta aos outros
+    expect(urls).toHaveLength(1); // o 1º serviu: não pergunta aos outros
+    expect(urls[0].startsWith(REDE.gatewaysIpfs[0] + 'bafyA')).toBe(true);
   });
 });

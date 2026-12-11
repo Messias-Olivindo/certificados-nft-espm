@@ -7,7 +7,9 @@ export interface IpfsFalso {
   arte: boolean;                                   // a <img> da arte carrega?
 }
 
-export function simularIpfs(o: IpfsFalso) {
+// `cacheNavegador` (opcional, partilhado entre chamadas): imita o cache de imagens do navegador — URL que já carregou
+// antes carrega de novo, sem "pedir nada", mesmo que agora `arte` seja false. Sem ele nada muda.
+export function simularIpfs(o: IpfsFalso, cacheNavegador?: Set<string>) {
   const buscar = vi.fn(async () => {
     if (o.json === 'rede') throw new TypeError('Failed to fetch');
     if (o.json === 'pendente') return new Promise<Response>(() => {});
@@ -19,7 +21,12 @@ export function simularIpfs(o: IpfsFalso) {
   vi.stubGlobal('fetch', buscar);
   vi.stubGlobal('Image', class {
     onload?: () => void; onerror?: () => void;
-    set src(url: string) { imagens.push(url); queueMicrotask(() => (o.arte ? this.onload?.() : this.onerror?.())); }
+    set src(url: string) {
+      imagens.push(url);
+      const abre = o.arte || !!cacheNavegador?.has(url);
+      if (o.arte) cacheNavegador?.add(url);
+      queueMicrotask(() => (abre ? this.onload?.() : this.onerror?.()));
+    }
   });
   return { buscar, imagens };
 }

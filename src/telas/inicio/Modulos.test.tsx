@@ -290,6 +290,20 @@ it('(f) sair e voltar confere de novo: conferida=true gravada pela entrada anter
   expect(botaoEmitir().disabled).toBe(true);
 });
 
+it('T10-08: a 2ª entrada com a arte fora do gateway mostra "não abriu" e trava, mesmo com a imagem em cache do navegador', async () => {
+  const cache = new Set<string>(); // o cache de imagens do navegador sobrevive à troca de tela
+  simularIpfs({ json: 'ok', image: IMAGE, arte: true }, cache);
+  const r = montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  r.unmount();
+  simularIpfs({ json: 'ok', image: IMAGE, arte: false }, cache); // a arte sumiu do gateway (404)
+  montarEmitir();
+  expect(await screen.findByText(/Arte:/)).toBeTruthy();
+  await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ });
+  expect(screen.getByText(/Arte:.*não abriu/)).toBeTruthy();
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
 it('(f2) voltar com o IPFS bom também chama o fetch outra vez', async () => {
   const f = ipfsOk();
   const r = montarEmitir();
