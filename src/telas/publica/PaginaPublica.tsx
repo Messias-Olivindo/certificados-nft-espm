@@ -4,26 +4,38 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import type { Endereco, TokenInfo } from '../../contracts/tipos';
+import { Aviso } from '../../ui/Aviso';
+import { Botao } from '../../ui/Botao';
 import { buscarJson } from './buscarJson';
-import { abreviar, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica, type Visao } from './derivar';
+import { ARTE_EMBED_MAX, abreviar, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica, type Visao } from './derivar';
 import './publica.css';
 
 type Estado<T> = { s: 'carregando' } | { s: 'erro'; motivo: string } | { s: 'ok'; v: T };
 
-async function copiar(t: string) {
-  try { await navigator.clipboard.writeText(t); return; } catch { /* cai no fallback */ }
+// true só se uma das duas vias copiou de verdade (execCommand devolve false quando falha)
+async function copiar(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* cai no fallback */ }
   const a = document.createElement('textarea');
   a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
   document.body.appendChild(a); a.select();
-  try { document.execCommand('copy'); } finally { a.remove(); }
+  try { return document.execCommand('copy'); } catch { return false; } finally { a.remove(); }
 }
 
 function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
-  const [feito, setFeito] = useState(false);
+  const [estado, setEstado] = useState<'inicial' | 'feito' | 'falhou'>('inicial');
   return (
-    <button type="button" className="btn" onClick={() => { void copiar(texto).then(() => setFeito(true)); }}>
-      {feito ? 'copiado!' : rotulo}
-    </button>
+    <>
+      <Botao onClick={() => { void copiar(texto).then(ok => setEstado(ok ? 'feito' : 'falhou')); }}>
+        {estado === 'feito' ? 'copiado!' : rotulo}
+      </Botao>
+      {estado === 'falhou' && (
+        <div className="copia-falhou">
+          <Aviso tipo="erro">Não consegui copiar. Selecione o texto abaixo e use Ctrl+C (no celular, segure o dedo sobre o texto).</Aviso>
+          <textarea readOnly rows={3} value={texto} aria-label={`Texto para copiar: ${rotulo}`} autoFocus
+            ref={e => e?.select()} onFocus={e => e.currentTarget.select()} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -38,13 +50,13 @@ function Selo({ contrato }: { contrato: Endereco }) {
   if (r === true) return (
     <>
       <p className="selo verde">✓ contrato de certificado reconhecido · registrado na {REDE.nome}</p>
-      <p className="selo-aviso"><small>Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.</small></p>
+      <p className="selo-aviso">Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.</p>
     </>
   );
   return (
     <p className="selo amarelo">
       {r === 'erro' ? 'Não foi possível verificar o contrato agora.' : 'Contrato não reconhecido por este site: confira no Etherscan.'}{' '}
-      <a href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">Ver no Etherscan</a>
+      <a className="botao botao-discreto" href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">Ver no Etherscan</a>
     </p>
   );
 }
@@ -66,10 +78,11 @@ const MSG_META = {
 } as const;
 
 // Tenta um gateway por vez; só quando todos falham mostra o aviso.
-function Arte({ srcs, alt }: { srcs: string[]; alt: string }) {
+function Arte({ srcs, alt, embed }: { srcs: string[]; alt: string; embed: boolean }) {
   const [i, setI] = useState(0);
-  if (i >= srcs.length) return <p className="aviso">Não foi possível carregar a imagem agora.</p>;
-  return <img className="arte" src={srcs[i]} alt={alt} referrerPolicy="no-referrer" onError={() => setI(i + 1)} />;
+  if (i >= srcs.length) return <Aviso tipo="info">Não foi possível carregar a imagem agora.</Aviso>;
+  const estilo = embed ? { maxHeight: `${ARTE_EMBED_MAX}px`, width: 'auto', maxWidth: '100%', margin: '0 auto', objectFit: 'contain' as const } : undefined;
+  return <img className="arte" style={estilo} src={srcs[i]} alt={alt} referrerPolicy="no-referrer" onError={() => setI(i + 1)} />;
 }
 
 function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boolean; contrato: Endereco; id: string }) {
@@ -92,14 +105,14 @@ function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boole
     <article className="cartao">
       {meta.s === 'carregando' && <p role="status">Carregando o certificado…</p>}
       {meta.s === 'erro' && (
-        <div role="alert">
+        <Aviso tipo="erro">
           <p>{MSG_META[meta.motivo as keyof typeof MSG_META]}</p>
-          {meta.motivo === 'rede' && <button type="button" className="btn" onClick={() => { setMeta({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</button>}
-        </div>
+          {meta.motivo === 'rede' && <Botao onClick={() => { setMeta({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</Botao>}
+        </Aviso>
       )}
-      {img?.tipo === 'ipfs' && <Arte key={img.srcs.join('|')} srcs={img.srcs} alt={v?.name ?? 'Certificado'} />}
-      {img?.tipo === 'fora' && <p className="aviso">Imagem fora do IPFS, não carregada: <span className="url">{img.url}</span></p>}
-      {img?.tipo === 'sem-gateway' && <p className="aviso">Não foi possível carregar a imagem agora (nenhum endereço de IPFS configurado).</p>}
+      {img?.tipo === 'ipfs' && <Arte key={img.srcs.join('|')} srcs={img.srcs} alt={v?.name ?? 'Certificado'} embed={embed} />}
+      {img?.tipo === 'fora' && <Aviso tipo="info">Imagem fora do IPFS, não carregada: <span className="url">{img.url}</span></Aviso>}
+      {img?.tipo === 'sem-gateway' && <Aviso tipo="info">Não foi possível carregar a imagem agora (nenhum endereço de IPFS configurado).</Aviso>}
       {v?.name && <h1>{v.name}</h1>}
       {!embed && v?.description && <p className="desc">{v.description}</p>}
       {!embed && v && v.attributes.length > 0 && (
@@ -107,8 +120,10 @@ function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boole
           {v.attributes.map((a, i) => <div key={i}><dt>{a.trait_type}</dt><dd>{a.value}</dd></div>)}
         </dl>
       )}
-      <p className="dono">Dono: {embed ? abreviar(token.dono) : <><span className="completo">{token.dono}</span> ({abreviar(token.dono)})</>}</p>
-      {token.locked && <p className="intransf">intransferível</p>}
+      <div className="dono-linha">
+        <p className="dono">Dono: {embed ? abreviar(token.dono) : <><span className="completo">{token.dono}</span> ({abreviar(token.dono)})</>}</p>
+        {token.locked && <p className="intransf">intransferível</p>}
+      </div>
       <Selo contrato={contrato} />
       {!embed && (
         <section className="compartilhar">
@@ -138,12 +153,12 @@ function Leitura({ contrato, id, embed }: { contrato: Endereco; id: string; embe
 
   if (st.s === 'carregando') return <p role="status">Carregando…</p>;
   if (st.s === 'erro') return (
-    <div role="alert">
+    <Aviso tipo="erro">
       <p>Não foi possível ler o certificado agora. Verifique a internet.</p>
-      <button type="button" className="btn" onClick={() => { setSt({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</button>
-    </div>
+      <Botao onClick={() => { setSt({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</Botao>
+    </Aviso>
   );
-  if (st.v === null) return <p role="alert">Este certificado não existe (contrato {contrato}, número {id}).</p>;
+  if (st.v === null) return <Aviso tipo="erro">Este certificado não existe (contrato {contrato}, número {id}).</Aviso>;
   return <Cartao token={st.v} embed={embed} contrato={contrato} id={id} />;
 }
 
@@ -157,7 +172,7 @@ export function PaginaPublica() {
       {!embed && <header className="topo">Certificado digital</header>}
       {valido
         ? <Leitura contrato={contrato as Endereco} id={id} embed={embed} />
-        : <p role="alert">Link inválido: confira o endereço do certificado.</p>}
+        : <Aviso tipo="erro">Link inválido: confira o endereço do certificado.</Aviso>}
     </main>
   );
 }
