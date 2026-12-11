@@ -243,3 +243,21 @@ it.each(['/emitir', '/prova'])('%s: troca de conta ao vivo: o aviso "a carteira 
   expect(screen.getByText('Sua carteira ou rede mudou. Conecte de novo.')).toBeTruthy();
   expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
 });
+
+// ---------- B-D3 (T08-06): uma ação principal por tela no /publicar ----------
+it('/publicar com contrato guardado e sem conexão: só o Conectar é principal', () => {
+  gravar({ contrato: CONTRATO });
+  const { container } = montar('/publicar');
+  const principais = container.querySelectorAll('.botao-principal');
+  expect(principais).toHaveLength(1);
+  expect(principais[0]?.textContent).toBe('Conectar MetaMask');
+});
+
+it('/publicar com contrato guardado e conectado: só o "Continuar: entregar aos membros" é principal', async () => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  const { container } = montar('/publicar');
+  await screen.findByRole('link', { name: 'Continuar: entregar aos membros' });
+  const principais = container.querySelectorAll('.botao-principal');
+  expect(principais).toHaveLength(1);
+  expect(principais[0]?.textContent).toBe('Continuar: entregar aos membros');
+});

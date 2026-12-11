@@ -19,7 +19,7 @@ export function PublicarModulo() {
           <JaTenhoContrato />
         </>
       )}
-      {contrato && <p><Link className="botao botao-principal" to="/emitir">Continuar: entregar aos membros</Link></p>}
+      {contrato && <p><Link className={'botao' + (conexao ? ' botao-principal' : '')} to="/emitir">Continuar: entregar aos membros</Link></p>}
     </Modulo>
   );
 }
