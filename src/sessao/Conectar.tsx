@@ -1,30 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
-import { cadeia } from '../../cadeia';
-import { REDE } from '../../cadeia/rede';
-import type { Custo, Endereco } from '../../contracts/tipos';
-import { mensagemErro } from '../../metadado/erros';
-import { abreviar, formatarEth } from '../../metadado/formato';
-import type { EstadoAssistente } from './estado';
+import { useId, useRef, useState } from 'react';
+import { cadeia } from '../cadeia';
+import { REDE } from '../cadeia/rede';
+import type { Custo, Endereco } from '../contracts/tipos';
+import { mensagemErro } from '../metadado/erros';
+import { abreviar, formatarEth } from '../metadado/formato';
+import { AjudaTermo } from '../ui/AjudaTermo';
+import { Aviso } from '../ui/Aviso';
+import { Botao } from '../ui/Botao';
+import { gravar, gravarContrato, lerSessao } from './armazenamento';
+import { limparCarteiraMudou, usarCarteiraMudou } from './carteira';
+import { usarSessao } from './usarSessao';
 
-interface Props {
-  estado: EstadoAssistente;
-  atualizar: (p: Partial<EstadoAssistente>) => void;
-  onContinuar: () => void;
-  onContrato: (c: Endereco) => void;
-  refazer: boolean;      // conta/rede mudou na MetaMask: conectar de novo
-  onRefeito: () => void;
-}
-
-export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refazer, onRefeito }: Props) {
+// Conectar a carteira dentro de qualquer módulo. Lê e grava a Sessao direto.
+export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void }) {
+  const [{ conexao }] = usarSessao();
+  const carteiraMudou = usarCarteiraMudou();
+  const titulo = useId();
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [custo, setCusto] = useState<Custo | null>(null);
   const [contratos, setContratos] = useState<Endereco[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const seq = useRef(0); // descarta resposta de uma conexão que já ficou velha (troca de conta no meio)
-  const { conexao } = estado;
-
-  useEffect(() => { if (refazer) { onRefeito(); void conectar(); } });
 
   async function conectar() {
     const minha = ++seq.current;
@@ -36,26 +33,28 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
         setErro(`Sua carteira está em outra rede. Troque para a ${REDE.nome} e clique de novo.`);
         return;
       }
-      atualizar({ conexao: c });
+      gravar({ conexao: c });
+      limparCarteiraMudou();
       // O contrato guardado no navegador pode ser de outra carteira: só o veredito `ok:false` descarta (erro de rede não é veredito).
-      if (estado.contrato) {
-        const v = await cadeia.checarContrato(estado.contrato).catch(() => null);
+      const guardado = lerSessao().contrato;
+      if (guardado) {
+        const v = await cadeia.checarContrato(guardado).catch(() => null);
         if (minha !== seq.current) return;
         if (v && !v.ok) {
-          atualizar({ contrato: undefined, resultados: [] });
+          gravar({ contrato: undefined, resultados: [] });
           setAviso('O contrato guardado neste navegador não é desta carteira e foi descartado.');
         }
       }
-      let custo: Custo;
+      let estimativa: Custo;
       try {
-        custo = await cadeia.estimar('publicar');
+        estimativa = await cadeia.estimar('publicar');
       } catch {
         if (minha === seq.current) setErro('Conectei, mas não consegui calcular o custo. Tente de novo.');
         return;
       }
       const achados = await cadeia.recuperarContratos(c.conta).catch(() => []);
       if (minha !== seq.current) return;
-      setCusto(custo); setContratos(achados);
+      setCusto(estimativa); setContratos(achados);
     } catch (e) {
       setErro(mensagemErro(e));
     } finally {
@@ -63,15 +62,24 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
     }
   }
 
+  function continuarCom(c: Endereco) {
+    gravarContrato(c);
+    onContrato?.(c);
+  }
+
   return (
-    <section aria-labelledby="h1">
-      <h2 id="h1">1 · Conectar a carteira</h2>
+    <section aria-labelledby={titulo}>
+      <h2 id={titulo}>Conectar a carteira</h2>
       <p>Use a MetaMask na rede {REDE.nome}. É uma rede de testes: o dinheiro não vale nada.</p>
-      <button type="button" onClick={conectar} disabled={ocupado}>
-        {ocupado ? 'Conectando…' : conexao ? 'Conectar de novo' : 'Conectar MetaMask'}
-      </button>
-      {erro && <p role="alert">{erro}</p>}
-      {aviso && <p role="status">{aviso}</p>}
+      <AjudaTermo termo="metamask" /> <AjudaTermo termo="sepolia" />
+      {carteiraMudou && <Aviso tipo="info">Sua carteira ou rede mudou. Conecte de novo.</Aviso>}
+      <p>
+        <Botao variante={conexao ? 'secundario' : 'principal'} onClick={conectar} disabled={ocupado}>
+          {ocupado ? 'Conectando…' : conexao ? 'Conectar de novo' : 'Conectar MetaMask'}
+        </Botao>
+      </p>
+      {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {aviso && <Aviso tipo="info">{aviso}</Aviso>}
       {conexao && (
         <dl>
           <dt>Conta</dt><dd><code title={conexao.conta}>{abreviar(conexao.conta)}</code></dd>
@@ -80,20 +88,19 @@ export function TelaConectar({ estado, atualizar, onContinuar, onContrato, refaz
         </dl>
       )}
       {conexao && custo && custo.faltaWei > 0n && (
-        <p role="status">
+        <Aviso tipo="info">
           Faltam {formatarEth(custo.faltaWei)} SepoliaETH para publicar o contrato.{' '}
           <a href={REDE.faucet} target="_blank" rel="noreferrer">Pegue SepoliaETH grátis no faucet</a>.
-        </p>
+        </Aviso>
       )}
       {conexao && contratos.length > 0 && (
         <div>
           <p>Encontrei contratos seus de antes:</p>
           {contratos.map((c) => (
-            <p key={c}><button type="button" onClick={() => onContrato(c)}>Continuar com o contrato {c}</button></p>
+            <p key={c}><Botao onClick={() => continuarCom(c)}>Continuar com o contrato {c}</Botao></p>
           ))}
         </div>
       )}
-      {conexao && <p><button type="button" onClick={onContinuar}>Continuar: preparar o certificado</button></p>}
     </section>
   );
 }

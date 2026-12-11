@@ -1,0 +1,31 @@
+import { useId, useState } from 'react';
+import { cadeia } from '../cadeia';
+import { abreviar } from '../metadado/formato';
+import { limparSessao } from '../sessao/armazenamento';
+import { usarSessao } from '../sessao/usarSessao';
+import { Botao } from './Botao';
+
+export function PainelSessao() {
+  const [{ conexao, contrato, arte }] = usarSessao();
+  const titulo = useId();
+  const [limpa, setLimpa] = useState(false);
+  return (
+    <section className="ui-sessao" aria-labelledby={titulo}>
+      <h2 id={titulo}>Sua sessão</h2>
+      <dl>
+        <dt>Carteira</dt>
+        <dd>{conexao ? <code title={conexao.conta}>{abreviar(conexao.conta)}</code> : '— não conectada'}</dd>
+        <dt>Contrato</dt>
+        <dd>
+          {contrato
+            ? <a href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">{abreviar(contrato)}</a>
+            : '— ainda não publicado'}
+        </dd>
+        <dt>Arte</dt>
+        <dd>{arte ? '✓' : '—'}</dd>
+      </dl>
+      <Botao onClick={() => { limparSessao(); setLimpa(true); }}>Limpar a sessão deste computador</Botao>
+      {limpa && <p role="status">Sessão limpa neste computador.</p>}
+    </section>
+  );
+}
