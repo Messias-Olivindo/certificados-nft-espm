@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Sessao } from '../../contracts/sessao';
 import { abreviar } from '../../metadado/formato';
+import { Conectar } from '../../sessao/Conectar';
 import { usarSessao } from '../../sessao/usarSessao';
 import { Card } from '../../ui/Card';
 import { MODULOS } from './modulos';
@@ -32,12 +33,16 @@ function estados(s: Sessao): Record<keyof typeof MODULOS, { rota: string; falta:
 export function Inicio() {
   const [sessao] = usarSessao();
   const est = estados(sessao);
+  const chaves = Object.keys(MODULOS) as (keyof typeof MODULOS)[];
+  // 1 botão principal por tela: sem conexão é o Conectar; com conexão, o "Abrir" do primeiro card com "Falta" (ou do primeiro, se tudo feito).
+  const principal = sessao.conexao ? chaves.find((k) => est[k].falta.length > 0) ?? chaves[0] : null;
   return (
     <main className="ui-pagina">
       <h1>Certificados ESPM</h1>
       <p className="ui-nunca" role="note">Este site <strong>nunca</strong> pede sua frase de recuperação.</p>
+      {!sessao.conexao && <Conectar />}
       <ul className="ui-grade">
-        {(Object.keys(MODULOS) as (keyof typeof MODULOS)[]).map((k) => {
+        {chaves.map((k) => {
           const { titulo, faz, precisa } = MODULOS[k];
           const { rota, falta: f, detalhe } = est[k];
           const estado: ReactNode = f.length === 0
@@ -49,7 +54,7 @@ export function Inicio() {
                 <p>{faz}</p>
                 <p><strong>Precisa:</strong> {precisa}</p>
                 <p>{estado}</p>
-                <p className="ui-acao"><Link className="botao" to={rota} aria-label={`Abrir: ${titulo}`}>Abrir</Link></p>
+                <p className="ui-acao"><Link className={k === principal ? 'botao botao-principal' : 'botao'} to={rota} aria-label={`Abrir: ${titulo}`}>Abrir</Link></p>
               </Card>
             </li>
           );

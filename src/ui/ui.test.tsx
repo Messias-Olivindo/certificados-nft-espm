@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { gravar, lerSessao, limparSessao } from '../sessao/armazenamento';
@@ -90,6 +90,17 @@ it('PainelSessao: "Limpar a sessão deste computador" apaga a chave e diz que li
   expect(lerSessao()).toEqual({ resultados: [] });
   expect(screen.getByRole('status').textContent).toBe('Sessão limpa neste computador.');
   expect(screen.getByText('— ainda não publicado')).toBeTruthy();
+});
+
+it('PainelSessao: "Limpar" é secundário discreto (nunca principal) e o aviso some ao reconectar', () => {
+  render(<PainelSessao />);
+  const limpar = screen.getByText('Limpar a sessão deste computador');
+  expect(limpar.className).toContain('botao-discreto');
+  expect(limpar.className).not.toContain('botao-principal');
+  fireEvent.click(limpar);
+  expect(screen.getByText('Sessão limpa neste computador.')).toBeTruthy();
+  act(() => { gravar({ conexao: { conta: CONTA, chainId: 11155111, saldoWei: 1n } }); });
+  expect(screen.queryByText('Sessão limpa neste computador.')).toBeNull();
 });
 
 it('Modulo: link ← Início, título, o que faz/precisa, aviso fixo, conteúdo e sessão', () => {

@@ -19,6 +19,8 @@ button, .botao {
 }
 button:not(:disabled):hover, .botao:hover { background: rgba(19, 49, 92, .08); }
 button:disabled { opacity: .5; cursor: not-allowed; }
+/* Secundário discreto (ação rara, ex.: limpar a sessão): sem borda, texto sublinhado e menor que o botão principal da tela. */
+.botao.botao-discreto { border-color: transparent; font-size: 14px; font-weight: 400; text-decoration: underline; padding: .125rem .5rem; line-height: 1.25; max-width: 11rem; text-align: center; } /* 176×44 medido: alvo de 44 px, área menor que o "Conectar MetaMask" (188×44) */
 .botao-principal { background: var(--azul); color: #fff; }
 button.botao-principal:not(:disabled):hover, a.botao-principal:hover { background: var(--texto); }
 input:not([type='checkbox']):not([type='radio']), textarea, select {

@@ -35,7 +35,7 @@ it('título, aviso fixo e os 5 cards com o que faz e o que precisa', () => {
     expect(card.getByText(/Precisa:/)).toBeTruthy();
     expect(card.getByRole('link')).toBeTruthy();
   }
-  expect(screen.getAllByRole('region')).toHaveLength(5);
+  expect(within(screen.getByRole('list')).getAllByRole('region')).toHaveLength(5); // fora da lista fica só o Conectar
   expect(document.body.textContent).not.toMatch(/CID|metadado/i);
 });
 
@@ -116,4 +116,27 @@ it.each([
   montar();
   fireEvent.click(screen.getByRole('link', { name: `Abrir: ${nome}` }));
   expect(screen.getByTestId('local').textContent).toBe(rota);
+});
+
+// T08-06: 1 botão principal por tela.
+const principais = () => document.querySelectorAll('.botao-principal');
+
+it('sem conexão: o único principal é o "Conectar MetaMask"; os "Abrir" são secundários', () => {
+  montar();
+  expect(principais()).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Conectar MetaMask' }).className).toContain('botao-principal');
+  for (const n of NOMES) expect(screen.getByRole('link', { name: `Abrir: ${n}` }).className).not.toContain('botao-principal');
+});
+
+it('com conexão: o "Abrir" do primeiro card com "Falta" é o principal (e só ele)', () => {
+  montar({ conexao: CONEXAO, arte: ARTE }); // Criar feito; Publicar falta
+  expect(screen.queryByRole('button', { name: /Conectar MetaMask/ })).toBeNull();
+  expect(principais()).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Abrir: Publicar o contrato' }).className).toContain('botao-principal');
+});
+
+it('com conexão e tudo feito: o principal é o "Abrir" do primeiro card', () => {
+  montar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE, resultados: [{ membro: A, status: 'emitido', tokenId: 0n }] });
+  expect(principais()).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Abrir: Criar o certificado' }).className).toContain('botao-principal');
 });

@@ -9,6 +9,8 @@ export function PainelSessao() {
   const [{ conexao, contrato, arte }] = usarSessao();
   const titulo = useId();
   const [limpa, setLimpa] = useState(false);
+  // Conectou de novo: o aviso "Sessão limpa" já não é verdade. (Limpar derruba a conexão: só `conexao` presente apaga.)
+  if (conexao && limpa) setLimpa(false);
   return (
     <section className="ui-sessao" aria-labelledby={titulo}>
       <h2 id={titulo}>Sua sessão</h2>
@@ -24,7 +26,7 @@ export function PainelSessao() {
         <dt>Arte</dt>
         <dd>{arte ? '✓' : '—'}</dd>
       </dl>
-      <Botao onClick={() => { limparSessao(); setLimpa(true); }}>Limpar a sessão deste computador</Botao>
+      <Botao className="botao-discreto" onClick={() => { limparSessao(); setLimpa(true); }}>Limpar a sessão deste computador</Botao>
       {limpa && <p role="status">Sessão limpa neste computador.</p>}
     </section>
   );
