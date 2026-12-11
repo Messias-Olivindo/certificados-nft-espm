@@ -18,6 +18,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
   const titulo = useId();
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [conectado, setConectado] = useState<Endereco | null>(null);
   const [custo, setCusto] = useState<Custo | null>(null);
   const [contratos, setContratos] = useState<Endereco[]>([]);
   const [ocupado, setOcupado] = useState(false);
@@ -25,7 +26,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
 
   async function conectar() {
     const minha = ++seq.current;
-    setErro(null); setAviso(null); setOcupado(true); setCusto(null); setContratos([]);
+    setErro(null); setAviso(null); setConectado(null); setOcupado(true); setCusto(null); setContratos([]);
     try {
       const c = await cadeia.conectar();
       if (minha !== seq.current) return;
@@ -34,6 +35,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
         return;
       }
       gravar({ conexao: c });
+      setConectado(c.conta);
       limparCarteiraMudou();
       // O contrato guardado no navegador pode ser de outra carteira: só o veredito `ok:false` descarta (erro de rede não é veredito).
       const guardado = lerSessao().contrato;
@@ -56,7 +58,8 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
       if (minha !== seq.current) return;
       setCusto(estimativa); setContratos(achados);
     } catch (e) {
-      setErro(mensagemErro(e));
+      // shortcut: texto com letra acentuada = mensagem em português de cadeia.ts, mostrada como veio; sem acento (inglês cru) cai no genérico. Troque por um código de erro se cadeia.ts passar a lançar mensagem sem acento.
+      setErro(e instanceof Error && /[ãõçáàâéêíóôú]/i.test(e.message) ? e.message : mensagemErro(e));
     } finally {
       if (minha === seq.current) setOcupado(false);
     }
@@ -79,6 +82,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
         </Botao>
       </p>
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {conectado && <Aviso tipo="ok">Conectado: conta {abreviar(conectado)} na rede {REDE.nome}.</Aviso>}
       {aviso && <Aviso tipo="info">{aviso}</Aviso>}
       {conexao && (
         <dl>

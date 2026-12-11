@@ -82,7 +82,7 @@ it('contrato guardado que não é desta carteira: é descartado (com os resultad
   expect(lerSessao().contrato).toBeUndefined();
   expect(lerSessao().resultados).toEqual([]);
   expect(lerSessao().conexao).toEqual(CONEXAO);
-  expect((await screen.findByRole('status')).textContent).toBe(AVISO);
+  expect(await screen.findByText(AVISO)).toBeTruthy();
 });
 
 it('contrato guardado que é desta carteira: fica, sem aviso', async () => {
@@ -115,4 +115,20 @@ it('não há mais botão de passo seguinte', async () => {
   fireEvent.click(screen.getByText('Conectar MetaMask'));
   await screen.findByText('Conectar de novo');
   expect(screen.queryByText(/preparar o certificado/)).toBeNull();
+});
+
+it('conectou na rede certa: aviso ok com a conta abreviada e a rede; some no clique seguinte', async () => {
+  render(<Conectar />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  const ok = await screen.findByText('Conectado: conta 0xAAAA…0001 na rede Sepolia.');
+  expect(ok.className).toContain('ui-aviso-ok');
+  cadeia.conectar.mockReturnValue(new Promise(() => undefined));
+  fireEvent.click(screen.getByText('Conectar de novo'));
+  expect(screen.queryByText(/^Conectado:/)).toBeNull();
+});
+
+it('falhou: sem aviso ok', async () => {
+  cadeia.conectar.mockRejectedValue(new Error('Internal JSON-RPC error.'));
+  await clicar();
+  expect(screen.queryByText(/^Conectado:/)).toBeNull();
 });
