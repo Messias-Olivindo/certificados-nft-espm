@@ -54,6 +54,14 @@ it('contrato não reconhecido: aviso amarelo, sem selo verde', async () => {
   expect(screen.queryByText(/✓ contrato/)).toBeNull();
   expect(screen.queryByText('Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.')).toBeNull();
 });
+it('selo amarelo: "Ver no Etherscan" usa a classe de alvo de 44 px (min-height em ui.css), não link em linha de 18 px', async () => {
+  meta({ name: 'N' });
+  vi.spyOn(cadeia, 'reconhecido').mockResolvedValue(false);
+  abrir(`/c/${C}/1`);
+  const link = await screen.findByRole('link', { name: 'Ver no Etherscan' });
+  expect(link.classList.contains('botao')).toBe(true);
+  expect(/\.botao[^{]*\{[^}]*min-height:\s*44px/.test(readFileSync('src/ui/ui.css', 'utf8'))).toBe(true);
+});
 it('embed: sem QR nem botões', async () => {
   meta({ name: 'N', image: 'ipfs://bafyArte' });
   abrir(`/c/${C}/1?embed=1`);

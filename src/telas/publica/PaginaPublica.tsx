@@ -56,7 +56,7 @@ function Selo({ contrato }: { contrato: Endereco }) {
   return (
     <p className="selo amarelo">
       {r === 'erro' ? 'Não foi possível verificar o contrato agora.' : 'Contrato não reconhecido por este site: confira no Etherscan.'}{' '}
-      <a href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">Ver no Etherscan</a>
+      <a className="botao botao-discreto" href={cadeia.linkExplorador(contrato, 'address')} target="_blank" rel="noopener noreferrer">Ver no Etherscan</a>
     </p>
   );
 }
