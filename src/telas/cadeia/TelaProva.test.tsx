@@ -1,4 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Endereco, TokenInfo } from '../../contracts/tipos';
 
@@ -20,15 +23,54 @@ afterEach(cleanup);
 it('mostra trava, links seguros, kit e o Sourcify', async () => {
   m.listar.mockResolvedValue([tok(0n, true), tok(1n, false)]);
   m.sourcify.mockResolvedValue('ja-verificado');
-  render(<TelaProva estado={estado} atualizar={vi.fn()} />);
+  render(<MemoryRouter><TelaProva estado={estado} atualizar={vi.fn()} /></MemoryRouter>);
   expect(await screen.findByText(/foi recusado \(Intransferivel\)/)).toBeTruthy();
   expect(screen.getByText('NÃO recusou', { selector: 'strong' })).toBeTruthy();
   const remix = screen.getByRole('link', { name: 'Abrir no Remix' });
   expect(remix.getAttribute('rel')).toBe('noopener noreferrer');
   expect(remix.getAttribute('target')).toBe('_blank');
-  expect(screen.getByRole('link', { name: 'Levar para o seu sistema' }).getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
+  expect(screen.getByRole('link', { name: 'Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
+  expect(screen.queryByRole('link', { name: 'Levar para o seu sistema' })).toBeNull();
   expect(screen.getAllByRole('link', { name: 'Página pública' })[1].getAttribute('href')).toBe(`/c/${C}/1`);
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('4. Decisões: escrever à parte');
   fireEvent.click(screen.getByRole('button', { name: /Sourcify/ }));
   expect(await screen.findByText(/já estava verificado/)).toBeTruthy();
+});
+
+it('item 7: a prova tem /c/<contrato>/<id> para cada token e /integracao com o contrato e o código do JSON, por Link', async () => {
+  m.listar.mockResolvedValue([tok(0n, true), tok(1n, true)]);
+  render(<MemoryRouter><TelaProva estado={estado} atualizar={vi.fn()} /></MemoryRouter>);
+  await screen.findAllByText(/foi recusado/);
+  const publicas = screen.getAllByRole('link', { name: 'Página pública' });
+  expect(publicas.map((a) => a.getAttribute('href'))).toEqual([`/c/${C}/0`, `/c/${C}/1`]);
+  const levar = screen.getByRole('link', { name: 'Mostrar no seu site' });
+  expect(levar.getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
+  // nenhum desses é <a href> cru: o Link do react-router não recarrega a página
+  const evento = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+  publicas[0].dispatchEvent(evento);
+  expect(evento.defaultPrevented).toBe(true);
+});
+
+it('item 7: 1 botão principal ("Copiar o kit de entrega"); "Verificar código no Sourcify" é secundário', async () => {
+  m.listar.mockResolvedValue([tok(0n, true)]);
+  const { container } = render(<MemoryRouter><TelaProva estado={estado} atualizar={vi.fn()} /></MemoryRouter>);
+  await screen.findByRole('textbox', { name: /kit de entrega/i });
+  expect(container.querySelectorAll('.botao-principal')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Copiar o kit de entrega' }).className).toContain('botao-principal');
+  expect(screen.getByRole('button', { name: /Sourcify/ }).className).not.toContain('botao-principal');
+  expect([...container.querySelectorAll('button')].every((b) => b.classList.contains('botao'))).toBe(true);
+});
+
+it('item 7: erro ao ler os certificados manda conferir a internet e tem "Tentar de novo" secundário', async () => {
+  m.listar.mockRejectedValueOnce(new Error('rpc')).mockResolvedValue([tok(0n, true)]);
+  render(<MemoryRouter><TelaProva estado={estado} atualizar={vi.fn()} /></MemoryRouter>);
+  const aviso = (await screen.findByText(/Não consegui ler os certificados agora/)).closest('[role=alert]')!;
+  expect(aviso.textContent).toMatch(/Próximo passo: confira a sua internet/);
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+  expect(await screen.findByText(/foi recusado/)).toBeTruthy();
+});
+
+it('alvos de toque: os links soltos usam .cadeia-link, que tem min-height: 44px no CSS', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/telas/cadeia/cadeia.css'), 'utf8');
+  expect(css.split('\n').find((l) => l.startsWith('.cadeia-link {'))).toMatch(/min-height:\s*44px/);
 });

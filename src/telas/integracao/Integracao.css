@@ -1,0 +1,8 @@
+/* Paleta por variáveis de src/ui/ui.css. Nenhum texto abaixo de 16 px. */
+.integ-versao { margin-top: 24px; }
+.integ-versao h2 { font-size: 1.25rem; }
+.integ-texto {
+  max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: 12px; margin: 0 0 12px;
+  font-size: 1rem; max-width: 100%;
+}

@@ -7,7 +7,7 @@ import artefato from './artefato/certificado.json';
 import {
   ContractFunctionExecutionError, ContractFunctionRevertedError, HttpRequestError, TimeoutError, encodeErrorResult, toHex,
 } from 'viem';
-import { MSG_NAO_ACEITA, MSG_SOURCIFY_OCUPADO, criarCadeia, traduzirErro } from './cadeia';
+import { GAS_POR_EMISSAO, MSG_NAO_ACEITA,MSG_SOURCIFY_OCUPADO, criarCadeia, traduzirErro } from './cadeia';
 import { ABI } from './referencia';
 import { REDE } from './rede';
 import { carregarCompleto } from './referencia';
@@ -284,5 +284,39 @@ describe('tradução dos erros (sem URL, JSON nem hex cru)', () => {
     const r = c.validarEnderecos(`0X${A.slice(2)}`);
     expect(r.validos).toEqual([]);
     expect(r.erros).toEqual([{ linha: 1, texto: `0X${A.slice(2)}`, motivo: 'endereço deve começar com 0x minúsculo' }]);
+  });
+});
+
+describe('retomar (B-P1: recarregar a página)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  // RPC simulado: só o que estimar({ emitir }) lê (preço do gás e saldo)
+  function simularRpc() {
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init: { body: string }) => {
+      const { id, method } = JSON.parse(init.body) as { id: number; method: string };
+      const result = method === 'eth_gasPrice' ? '0x3b9aca00' : method === 'eth_getBalance' ? '0xde0b6b3a7640000' : null;
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { headers: { 'content-type': 'application/json' } });
+    }));
+  }
+  const provedorFalso = { request: vi.fn() } as unknown as EIP1193Provider;
+
+  it('antes de retomar a cadeia não tem conta; depois, estimar funciona sem nenhum eth_requestAccounts', async () => {
+    simularRpc();
+    const k = criarCadeia(REDE, provedorFalso);
+    await expect(k.estimar({ emitir: 1 })).rejects.toThrow('Conecte a MetaMask primeiro.');
+    await expect(k.checarContrato(CONTRATO)).rejects.toThrow('Conecte a MetaMask primeiro.');
+    k.retomar(A.toLowerCase() as Endereco);
+    const e = await k.estimar({ emitir: 1 });
+    expect(e.faltaWei).toBe(0n);
+    expect(e.custoWei).toBe(GAS_POR_EMISSAO * 1_000_000_000n);
+    expect(provedorFalso.request).not.toHaveBeenCalled();
+  });
+
+  it('retomar não pula a conferência da MetaMask na hora de assinar: conta diferente = recusa', async () => {
+    simularRpc();
+    const outra = { request: vi.fn(async ({ method }: { method: string }) => (method === 'eth_accounts' ? [CONTRATO] : '0xaa36a7')) } as unknown as EIP1193Provider;
+    const k = criarCadeia(REDE, outra);
+    k.retomar(A as Endereco);
+    await expect(k.publicar()).rejects.toThrow('A conta da MetaMask mudou desde que você conectou');
   });
 });
