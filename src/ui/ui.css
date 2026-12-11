@@ -1,0 +1,80 @@
+/* Base visual do site (T-08). Importado uma vez em main.tsx. Paleta: contracts/ui.md. */
+:root {
+  --fundo: #F7F5F0; --texto: #0B2545; --azul: #13315C; --destaque: #1A5FD0;
+  --borda: #D9DEE7; --erro: #9B1C1C; --ok: #146C43;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--fundo); color: var(--texto); font-family: system-ui, sans-serif; font-size: 1rem; line-height: 1.5; }
+a { color: var(--destaque); }
+code { overflow-wrap: anywhere; }
+:focus-visible { outline: 3px solid var(--destaque); outline-offset: 2px; }
+
+/* Regra global: nenhum botão/campo no estilo do navegador, nem nas telas antigas que usam <button> cru. */
+button, .botao {
+  font: inherit; font-size: 16px; font-weight: 600; min-height: 44px; padding: .5rem 1rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  border: 2px solid var(--azul); border-radius: 6px; background: transparent; color: var(--azul);
+  cursor: pointer; text-decoration: none;
+}
+button:not(:disabled):hover, .botao:hover { background: rgba(19, 49, 92, .08); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+/* Secundário discreto (ação rara, ex.: limpar a sessão): sem borda, texto sublinhado e menor que o botão principal da tela. */
+.botao.botao-discreto { border-color: transparent; font-weight: 400; text-decoration: underline; padding: .125rem .5rem; line-height: 1.25; max-width: 11rem; text-align: center; } /* continua com fonte de 16 px e alvo ≥ 44 px; a área fica menor que a do principal (que tem mais padding) */
+.botao-principal { background: var(--azul); color: #fff; padding: .5rem 1.5rem; min-height: 48px; }
+button.botao-principal:not(:disabled):hover, a.botao-principal:hover { background: var(--texto); }
+input:not([type='checkbox']):not([type='radio']), textarea, select {
+  font: inherit; font-size: 16px; color: var(--texto); background: #fff;
+  border: 1px solid var(--azul); border-radius: 6px; padding: .5rem .625rem; max-width: 100%;
+}
+input:not([type='checkbox']):not([type='radio']), select { min-height: 44px; width: 100%; max-width: 36rem; }
+input[type='checkbox'], input[type='radio'] { width: 1.25rem; height: 1.25rem; accent-color: var(--azul); vertical-align: middle; }
+label { font-weight: 600; }
+label:has(input[type='checkbox']) { font-weight: 400; }
+
+/* Moldura de módulo */
+.ui-pagina { max-width: 1200px; margin: 0 auto; padding: 16px; }
+.ui-colunas { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.ui-conteudo { min-width: 0; overflow-wrap: anywhere; }
+.ui-lateral { min-width: 0; }
+@media (min-width: 900px) { .ui-colunas { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
+.ui-nunca { border: 2px solid var(--azul); background: #fff; padding: .5rem .75rem; border-radius: 6px; }
+.ui-sessao { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 1rem; overflow-wrap: anywhere; }
+.ui-sessao h2 { margin-top: 0; font-size: 1.125rem; }
+.ui-sessao dt { font-weight: 600; }
+.ui-sessao dd { margin: 0 0 .5rem; }
+
+/* Início */
+.ui-grade { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); padding: 0; margin: 0; list-style: none; }
+.ui-grade > li { display: flex; }
+.ui-grade > li > .ui-card { flex: 1; }
+@media (min-width: 700px) { .ui-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1000px) { .ui-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ui-card { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.ui-card h2 { margin: 0; font-size: 1.25rem; }
+.ui-card p { margin: 0; }
+.ui-card .ui-acao { margin-top: auto; padding-top: .5rem; }
+.ui-estado-feito { color: var(--ok); font-weight: 700; }
+.ui-estado-falta { color: var(--erro); font-weight: 600; }
+
+/* Aviso: o ícone vem por CSS para não entrar no texto do aviso */
+.ui-aviso { background: #fff; border: 1px solid var(--borda); border-left: 6px solid var(--azul); border-radius: 6px; padding: .75rem 1rem; margin: .75rem 0; }
+.ui-aviso::before { font-weight: 700; margin-right: .375rem; }
+.ui-aviso-info::before { content: 'ℹ'; color: var(--azul); }
+.ui-aviso-erro { border-left-color: var(--erro); }
+.ui-aviso-erro::before { content: '⚠'; color: var(--erro); }
+.ui-aviso-ok { border-left-color: var(--ok); }
+.ui-aviso-ok::before { content: '✓'; color: var(--ok); }
+.ui-aviso > p { margin: .25rem 0 0; }
+
+/* Campo e ajuda */
+.ui-campo { margin: .75rem 0; }
+.ui-campo label { display: block; }
+.ui-campo-ajuda { margin: .25rem 0 0; color: var(--azul); }
+.ui-campo-erro { margin: .25rem 0 0; color: var(--erro); font-weight: 600; }
+.ui-ajuda { display: inline-block; margin: .25rem 0; }
+.ui-ajuda summary { cursor: pointer; color: var(--destaque); text-decoration: underline; display: list-item; align-content: center; min-height: 44px; } /* list-item mantém a seta de abrir/fechar */
+.ui-voltar { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
+.ui-ajuda p { margin: .5rem 0 0; background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: .5rem .75rem; max-width: 36rem; }
+.ui-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ui-link-alvo { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }

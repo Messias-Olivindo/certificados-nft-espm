@@ -74,7 +74,9 @@ export function traduzirErro(e: unknown, nomeRede: string): string {
   return nome.startsWith('0x') ? 'o contrato recusou sem dizer o motivo' : nome;
 }
 
-export type CadeiaReal = Cadeia & { ultimoErroSourcify(): string | undefined };
+// retomar: depois de recarregar a página, a sessão reconfirmou a conta sem pop-up; a cadeia passa a usá-la sem pedir eth_requestAccounts.
+// Assinar continua passando por carteiraConferida (conta e rede da MetaMask na hora).
+export type CadeiaReal = Cadeia & { ultimoErroSourcify(): string | undefined; retomar(conta: Endereco): void };
 
 export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal {
   const chain = defineChain({
@@ -164,6 +166,11 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
     conta = getAddress(contas[0]);
     void carregarCompleto().catch(() => undefined); // telas 3-5 vêm depois; a pública não conecta
     return { conta, chainId: rede.chainId, saldoWei: await pub.getBalance({ address: conta }) };
+  }
+
+  function retomar(c: Endereco) {
+    conta = getAddress(c);
+    void carregarCompleto().catch(() => undefined);
   }
 
   async function estimar(acao: 'publicar' | { emitir: number }) {
@@ -461,5 +468,6 @@ export function criarCadeia(rede: Rede, provedor?: EIP1193Provider): CadeiaReal 
     linkRemix,
     linkExplorador,
     ultimoErroSourcify: () => erroSourcify,
+    retomar,
   };
 }
