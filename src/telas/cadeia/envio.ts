@@ -4,10 +4,17 @@ import { CHAVE_ENVIO } from './rastros';
 
 export const mesmo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+const jaNaBlockchain = (r: ResultadoEmissao) => r.status === 'emitido' || r.status === 'pulado-ja-tem';
+
 // Junta resultados por membro (o novo substitui o antigo, mantendo a posição).
+// Quem já está na blockchain (emitido/pulado) NUNCA volta para pendente/falhou: uma 2ª entrega que falha não apaga o que já foi entregue.
 export function mesclar(base: ResultadoEmissao[], novos: ResultadoEmissao[]): ResultadoEmissao[] {
   const mapa = new Map(base.map((r) => [r.membro.toLowerCase(), r]));
-  for (const r of novos) mapa.set(r.membro.toLowerCase(), r);
+  for (const r of novos) {
+    const antigo = mapa.get(r.membro.toLowerCase());
+    if (antigo && jaNaBlockchain(antigo) && !jaNaBlockchain(r)) continue;
+    mapa.set(r.membro.toLowerCase(), r);
+  }
   return [...mapa.values()];
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
 import { REDE } from '../../cadeia/rede';
-import { SITUACAO_DESCONHECIDA, aplicarFalhas, causaErro, ehRecusa, mensagemErro, passoSeguinte, traduzirLinha, guardarEnvio, lerEnvio } from './envio';
+import { SITUACAO_DESCONHECIDA, aplicarFalhas, causaErro, mesclar, ehRecusa, mensagemErro, passoSeguinte, traduzirLinha, guardarEnvio, lerEnvio } from './envio';
 
 const [A, B, C] = ['0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)] as Endereco[];
 const ok = (membro: Endereco, id: bigint): ResultadoEmissao => ({ membro, status: 'emitido', tokenId: id, txHash: '0xdef' });
@@ -101,5 +101,29 @@ describe('item 5c: traduzirLinha', () => {
   it('o que não casa passa sem mudar (inclusive o que já está em português)', () => {
     for (const t of ['sem saldo', 'recusado', 'não enviado', 'a transação reverteu na blockchain', 'este endereço não aceita certificados (é um contrato ou conta especial)'])
       expect(traduzirLinha(t)).toBe(t);
+  });
+});
+
+// ---------- T-10 volta 1, item 6 ----------
+describe('mesclar: quem já está na blockchain não é rebaixado', () => {
+  const pulado = (membro: Endereco): ResultadoEmissao => ({ membro, status: 'pulado-ja-tem' });
+  it('emitido e pulado-ja-tem resistem a pendente e falhou', () => {
+    const base = [ok(A, 0n), pulado(B)];
+    for (const novo of ['pendente', 'falhou'] as const) {
+      const out = mesclar(base, [{ membro: A, status: novo, erro: 'x' }, { membro: B.toUpperCase().replace('0X', '0x') as Endereco, status: novo }]);
+      expect(out.map((r) => r.status)).toEqual(['emitido', 'pulado-ja-tem']);
+    }
+  });
+  it('mas emitido/pulado PODEM entrar no lugar de pendente, falhou, ou um do outro', () => {
+    const out = mesclar([{ membro: A, status: 'pendente' }, { membro: B, status: 'falhou', erro: 'x' }, ok(C, 1n)], [ok(A, 5n), pulado(B), pulado(C)]);
+    expect(out.map((r) => r.status)).toEqual(['emitido', 'pulado-ja-tem', 'pulado-ja-tem']);
+    expect(out[0].tokenId).toBe(5n);
+  });
+  it('aplicarFalhas (que usa mesclar) não rebaixa quem emitiu mesmo que o envio tenha rejeitado', () => {
+    const out = aplicarFalhas([ok(A, 0n)], [A, B]);
+    expect(out.map((r) => r.status)).toEqual(['emitido', 'falhou']);
+  });
+  it('troca normal continua: falhou vira emitido e pendente vira falhou', () => {
+    expect(mesclar([{ membro: A, status: 'pendente' }], [{ membro: A, status: 'falhou', erro: 'x' }])[0].status).toBe('falhou');
   });
 });

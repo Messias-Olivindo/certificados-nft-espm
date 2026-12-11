@@ -407,3 +407,46 @@ it('5a: MetaMask em outra rede ao entregar → mensagem com o nome da rede e pr�
   expect(alerta.textContent).toMatch(/Próximo passo: abra a MetaMask, escolha a rede Sepolia e clique de novo em "Tentar de novo só os que falharam"/);
   expect(screen.queryByText(/O envio parou por um erro/)).toBeNull();
 });
+
+// ---------- T-10 volta 1, item 6: re-entrega que falha não rebaixa "emitido" ----------
+it('6: lote [A,B] emitido; entregar de novo e a re-entrega falha (rede) → A e B continuam "emitido ✓" e o estado nunca vê "falhou" para eles', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  m.emitir.mockResolvedValueOnce([{ membro: A, status: 'emitido', tokenId: 0n, txHash: '0xa' }, { membro: B, status: 'emitido', tokenId: 1n, txHash: '0xb' }]);
+  const atualizar = montar();
+  fireEvent.click(botao());
+  await resolvido();
+  expect(screen.getAllByText(/emitido ✓/)).toHaveLength(2);
+  const antes = atualizar.mock.calls.length;
+  m.emitir.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  fireEvent.click(botao());
+  await resolvido();
+  expect(m.emitir).toHaveBeenCalledTimes(2);
+  const depois = atualizar.mock.calls.slice(antes).map((c) => c[0].resultados as ResultadoEmissao[]);
+  expect(depois.length).toBeGreaterThan(0);
+  for (const rs of depois) expect(rs.filter((r) => [A, B].includes(r.membro)).every((r) => r.status === 'emitido')).toBe(true);
+  expect(screen.getAllByText(/emitido ✓/)).toHaveLength(2);
+  expect(screen.queryByText(/falhou/)).toBeNull();
+});
+
+it('6: re-entrega devolvendo "falhou" para A e B também não os rebaixa; um membro NOVO C que falha aparece "falhou" sem afetar A e B', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  m.emitir.mockResolvedValueOnce([{ membro: A, status: 'emitido', tokenId: 0n }, { membro: B, status: 'emitido', tokenId: 1n }]);
+  montar();
+  fireEvent.click(botao());
+  await resolvido();
+  m.emitir.mockResolvedValueOnce([{ membro: A, status: 'falhou', erro: 'sem saldo' }, { membro: B, status: 'falhou', erro: 'sem saldo' }]);
+  fireEvent.click(botao());
+  await resolvido();
+  expect(screen.getAllByText(/emitido ✓/)).toHaveLength(2);
+  expect(screen.queryByText(/falhou/)).toBeNull();
+  m.validar.mockReturnValue(validarOk([A, B, C]));
+  fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'com C' } });
+  m.emitir.mockResolvedValueOnce([{ membro: C, status: 'falhou', erro: 'recusado' }]);
+  fireEvent.click(botao());
+  await resolvido();
+  const linhas = screen.getAllByRole('row').slice(1).map((tr) => tr.textContent!);
+  expect(linhas).toHaveLength(3);
+  expect(linhas[0]).toContain('emitido ✓');
+  expect(linhas[1]).toContain('emitido ✓');
+  expect(linhas[2]).toContain('falhou: recusado');
+});

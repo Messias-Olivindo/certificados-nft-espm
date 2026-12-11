@@ -92,7 +92,8 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   function emitir() {
     const conf = cadeia.validarEnderecos(texto, contrato); // revalida na hora do clique
     if (conf.erros.length > 0 || conf.validos.length === 0) return;
-    void executar(conf.validos, []);
+    // base = o que já se sabe dos membros desta lista: uma re-entrega que falha não rebaixa quem já foi emitido
+    void executar(conf.validos, linhas.filter((l) => conf.validos.some((m) => mesmo(m, l.membro))));
   }
 
   function confirmarInterrupcao() {
