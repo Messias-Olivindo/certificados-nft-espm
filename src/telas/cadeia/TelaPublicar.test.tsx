@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Endereco } from '../../contracts/tipos';
 
@@ -32,6 +32,7 @@ it('D5: o nome da rede vem de REDE.nome, sem "dinheiro de teste" escrito à mão
 });
 
 it('dois cliques publicam UMA vez; recusa devolve o botão com mensagem em português', async () => {
+  m.estimar.mockResolvedValue(semFalta); // com falta de saldo o botão já nasce travado (item 4a)
   let rejeitar!: (e: unknown) => void;
   m.publicar.mockImplementation(() => new Promise((_, rej) => { rejeitar = rej; }));
   render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
@@ -45,6 +46,7 @@ it('dois cliques publicam UMA vez; recusa devolve o botão com mensagem em portu
 });
 
 it('D2: trocar de passo com a MetaMask aberta e voltar: botão travado, publicar chamado 1 vez; libera quando acaba', async () => {
+  m.estimar.mockResolvedValue(semFalta); // com falta de saldo o botão já nasce travado (item 4a)
   let rejeitar!: (e: unknown) => void;
   m.publicar.mockImplementation(() => new Promise((_, rej) => { rejeitar = rej; }));
   const { unmount } = render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
@@ -131,5 +133,59 @@ it('uma recusa não prende o botão: ele destrava antes de a mensagem aparecer',
   render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
   fireEvent.click(botao());
   await screen.findByText(/Você recusou/);
+  expect(botao().disabled).toBe(false);
+});
+
+// ---------- T-10 volta 1, item 4a: saldo ----------
+const FALTA = { custoWei: 1_000_000_000_000_000n, faltaWei: 2_000_000_000_000_000n };
+
+it('4a: falta saldo → "Publicar meu contrato" desabilitado, com o motivo ao lado ligado por aria-describedby, e publicar nunca é chamado', async () => {
+  m.estimar.mockResolvedValue(FALTA);
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Faltam 0.002 ETH/);
+  expect(botao().disabled).toBe(true);
+  const motivo = screen.getByText(/Sem SepoliaETH suficiente para a taxa/);
+  expect(botao().getAttribute('aria-describedby')).toBe(motivo.id);
+  expect(botao().parentElement).toBe(motivo.parentElement);
+  fireEvent.click(botao());
+  expect(m.publicar).not.toHaveBeenCalled();
+});
+
+it('4a: saldo = custo (faltaWei 0) → botão habilitado, sem aviso de falta', async () => {
+  m.estimar.mockResolvedValue(semFalta);
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Custo estimado/);
+  expect(botao().disabled).toBe(false);
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+  expect(screen.queryByText(/Sem SepoliaETH suficiente para a taxa/)).toBeNull();
+});
+
+it('4a: "Conferir meu saldo de novo" refaz a estimativa e, com o saldo coberto, habilita o botão (e continua só 1 principal)', async () => {
+  m.estimar.mockResolvedValueOnce(FALTA).mockResolvedValue(semFalta);
+  const { container } = render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Faltam 0.002 ETH/);
+  expect(botao().disabled).toBe(true);
+  const de_novo = screen.getByRole('button', { name: 'Conferir meu saldo de novo' });
+  expect(de_novo.className).not.toContain('botao-principal');
+  fireEvent.click(de_novo);
+  await waitFor(() => expect(botao().disabled).toBe(false));
+  expect(m.estimar).toHaveBeenCalledTimes(2);
+  expect(m.estimar).toHaveBeenLastCalledWith('publicar');
+  expect(screen.queryByText(/Faltam/)).toBeNull();
+  expect(container.querySelectorAll('.botao-principal')).toHaveLength(1);
+});
+
+it('4a: a estimativa falha → o botão NÃO trava (a MetaMask mostra o valor); falhar ao reconferir também destrava', async () => {
+  m.estimar.mockRejectedValue(new Error('rpc fora'));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Não consegui estimar o custo/);
+  expect(botao().disabled).toBe(false);
+  cleanup();
+  m.estimar.mockReset();
+  m.estimar.mockResolvedValueOnce(FALTA).mockRejectedValue(new Error('rpc fora'));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  await screen.findByText(/Faltam 0.002 ETH/);
+  fireEvent.click(screen.getByRole('button', { name: 'Conferir meu saldo de novo' }));
+  await screen.findByText(/Não consegui estimar o custo/);
   expect(botao().disabled).toBe(false);
 });

@@ -38,11 +38,13 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
   const contrato = estado.contrato;
   const publicado = !!contrato && !outro;
 
+  const [rodadaSaldo, setRodadaSaldo] = useState(0); // "Conferir meu saldo de novo": refaz a estimativa
   useEffect(() => {
     let vivo = true;
-    cadeia.estimar('publicar').then((c) => vivo && setCusto(c), () => vivo && setCustoFalhou(true));
+    cadeia.estimar('publicar').then((c) => { if (vivo) { setCusto(c); setCustoFalhou(false); } }, () => { if (vivo) { setCusto(null); setCustoFalhou(true); } });
     return () => { vivo = false; };
-  }, []);
+  }, [rodadaSaldo]);
+  const semSaldo = !!custo && custo.faltaWei > 0n; // estimativa que falhou não trava (a MetaMask mostra o valor)
 
   function mudarEquipe(v: string) {
     setEquipe(v);
@@ -86,6 +88,7 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
               proximoPasso={<>pegue no <a className="cadeia-link" href={REDE.faucet} target="_blank" rel="noopener noreferrer">faucet</a> e volte.</>}
             >
               <strong>Faltam {formatEther(custo.faltaWei)} ETH na sua carteira.</strong>
+              {' '}<Botao onClick={() => setRodadaSaldo((n) => n + 1)}>Conferir meu saldo de novo</Botao>
             </Aviso>
           )}
         </>
@@ -102,9 +105,10 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
           {outro && <Aviso tipo="erro">Isto cria um <strong>segundo</strong> contrato. O primeiro ({contrato}) continua existindo, mas o site passa a usar o novo.</Aviso>}
           {emCurso && !enviando && <Aviso tipo="info">Publicação em andamento: confirme ou recuse na MetaMask.</Aviso>}
           {/* 1 principal por tela: com contrato já publicado, o principal é o link "Continuar" do módulo */}
-          <Botao variante={contrato ? 'secundario' : 'principal'} onClick={() => void publicar()} disabled={emCurso}>
+          <Botao variante={contrato ? 'secundario' : 'principal'} onClick={() => void publicar()} disabled={emCurso || semSaldo} aria-describedby={semSaldo ? 'motivo-saldo' : undefined}>
             {emCurso ? 'Publicando… confirme na MetaMask' : 'Publicar meu contrato'}
           </Botao>
+          {semSaldo && <span id="motivo-saldo" className="cadeia-motivo">Sem SepoliaETH suficiente para a taxa: pegue no faucet (aviso acima) e confira o saldo de novo.</span>}
         </div>
       )}
       {erro && <ErroEnvio erro={erro} />}
