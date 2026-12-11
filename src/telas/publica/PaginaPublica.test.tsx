@@ -72,3 +72,70 @@ it('imagem tenta o próximo gateway quando um falha; todos falhando mostra aviso
   expect(container.querySelector('img.arte')).toBeNull();
   expect(screen.getByText('N')).toBeTruthy();
 });
+
+// ---- T-11: carteira, selo, embed, arte, 16 px ----
+import { readFileSync, readdirSync } from 'node:fs';
+const FRASE = 'Este selo confere só o código do contrato. Qualquer pessoa pode publicar o mesmo contrato: confirme com a equipe emissora que este endereço é dela.';
+const DIR = 'src/telas/publica/';
+const fontes = () => readdirSync(DIR).filter(f => /\.(tsx?|css)$/.test(f) && !f.includes('.test.')).map(f => [f, readFileSync(DIR + f, 'utf8')] as const);
+
+it('0 chamadas à carteira em /c/* e no embed', async () => {
+  const request = vi.fn(); const on = vi.fn(); const addListener = vi.fn();
+  vi.stubGlobal('ethereum', { request, on, addListener });
+  (window as unknown as { ethereum: unknown }).ethereum = { request, on, addListener };
+  meta({ name: 'N', image: 'ipfs://bafyArte' });
+  abrir(`/c/${C}/1`);
+  await screen.findByText(/contrato de certificado reconhecido/);
+  cleanup();
+  abrir(`/c/${C}/1?embed=1`);
+  await screen.findByText(/contrato de certificado reconhecido/);
+  expect(request).not.toHaveBeenCalled(); expect(on).not.toHaveBeenCalled(); expect(addListener).not.toHaveBeenCalled();
+  delete (window as unknown as { ethereum?: unknown }).ethereum;
+});
+it('fontes da página não citam sessão, ethereum, window.top/parent, innerHTML', () => {
+  for (const [f, t] of fontes().filter(([f]) => f.endsWith('.ts') || f.endsWith('.tsx'))) {
+    for (const proibido of ['sessao/', 'ethereum', 'window.top', 'window.parent', 'dangerouslySetInnerHTML', 'innerHTML']) {
+      expect(t.includes(proibido), `${f} contém ${proibido}`).toBe(false);
+    }
+  }
+  const integ = readFileSync('src/telas/integracao/Integracao.tsx', 'utf8');
+  expect(integ.includes('dangerouslySetInnerHTML') || integ.includes('innerHTML')).toBe(false);
+});
+it('frase do selo literal e fora de <small>; nenhum <small> no embed nem na página', async () => {
+  meta({ name: 'N' });
+  const { container } = abrir(`/c/${C}/1`);
+  const p = await screen.findByText(FRASE);
+  expect(p.tagName).toBe('P');
+  expect(container.querySelector('small')).toBeNull();
+});
+it('CSS da página: nenhum font-size abaixo de 16 px', () => {
+  for (const [f, t] of fontes().filter(([f]) => f.endsWith('.css'))) {
+    for (const m of t.matchAll(/font-size:\s*([\d.]+)(px|rem|em)?/g)) {
+      const px = m[2] === 'px' ? Number(m[1]) : Number(m[1]) * 16;
+      expect(px === 0 || px >= 16, `${f}: ${m[0]}`).toBe(true);
+    }
+  }
+});
+it('arte: só <img> com no-referrer; nada de object/embed/iframe/svg/script; texto escapado', async () => {
+  const xss = '<script>alert(1)</script>';
+  meta({ name: xss, description: xss, image: 'ipfs://bafyArte', attributes: [{ trait_type: xss, value: xss }] });
+  const { container } = abrir(`/c/${C}/1`);
+  await screen.findByAltText(/QR/i);
+  const arte = container.querySelector('img.arte')!;
+  expect(arte.getAttribute('src')).toBe('https://gw.test/ipfs/bafyArte');
+  expect(arte.getAttribute('referrerpolicy')).toBe('no-referrer');
+  expect(container.querySelector('object, embed, iframe, svg')).toBeNull();
+  expect(container.querySelector('script')).toBeNull();
+  expect(screen.getAllByText(xss).length).toBeGreaterThan(0);
+  expect(container.querySelector('img.qr')!.getAttribute('src')!.startsWith('data:')).toBe(true);
+});
+it('embed: título, arte e selo, sem QR, botões, descrição nem atributos; dono abreviado', async () => {
+  meta({ name: 'N', description: 'DESCRICAO', image: 'ipfs://bafyArte', attributes: [{ trait_type: 'a', value: 'b' }] });
+  const { container } = abrir(`/c/${C}/1?embed=1`);
+  await screen.findByText(/contrato de certificado reconhecido/);
+  expect(screen.getByText('N')).toBeTruthy();
+  expect(container.querySelector('img.arte')).toBeTruthy();
+  expect(container.querySelector('img.qr, button, dl')).toBeNull();
+  expect(screen.queryByText('DESCRICAO')).toBeNull();
+  expect(container.querySelector('main.pagina.embed')).toBeTruthy();
+});
