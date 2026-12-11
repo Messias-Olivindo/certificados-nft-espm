@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { Campo as CampoT, Fundo, PedidoIpfs } from '../../contracts/certificado';
 import { LIMITES, procurarDadoPessoal, validarPedido } from '../../certificado';
 import { gravar } from '../../sessao/armazenamento';
@@ -16,7 +16,7 @@ import { DESCRICAO_PADRAO, camposPadrao, idDoTitulo } from './padrao';
 import { montarPrevia } from './montarPrevia';
 import { Previa } from './Previa';
 import { redesenhar } from './redesenhar';
-import { Resultado } from './Resultado';
+import { CodigosGuardados, Resultado } from './Resultado';
 
 const ERRO_FORMATO = 'Esse formato não funciona. Exporte a imagem como JPG ou PNG e escolha de novo.';
 const ERRO_PESADA = 'A imagem é pesada demais. Escolha uma menor.';
@@ -46,6 +46,7 @@ export function Criar() {
   const previa = useMemo(() => montarPrevia(fundo, campos), [fundo, campos]);
   const pedido: PedidoIpfs = { codigoTurma: codigo.trim(), nome, descricao, fundo, campos }; // trim: 'abc ' dá 401
   const pessoal = procurarDadoPessoal(campos, nome, descricao);
+  const pessoalNaDescricao = pessoal !== null && pessoal.campoId === undefined; // os campos (e o Título) vêm antes; sem campo, o achado está na descrição
   const regra = validarPedido(pedido);
   const claroNoClaro = new Set(fundo.tipo === 'modelo' ? campos.filter((c) => c.naImagem && c.cor === 'clara').map((c) => c.id) : []);
 
@@ -95,8 +96,16 @@ export function Criar() {
       setArte(r.base64);
       setVersaoArte((v) => v + 1);
     } else {
+      // arquivo novo recusado: a arte antiga não pode ficar viva (a prévia mostraria uma e o envio levaria outra)
+      setArte(null);
+      setVersaoArte((v) => v + 1);
       setErroArte(r.erro === 'pesada' ? ERRO_PESADA : ERRO_FORMATO);
     }
+  }
+
+  function aoEnviar(e: FormEvent) {
+    e.preventDefault();
+    void enviar();
   }
 
   async function enviar() {
@@ -119,6 +128,7 @@ export function Criar() {
 
   return (
     <Modulo titulo={titulo} faz={faz} precisa={precisa}>
+      <fieldset className="criar-sem-borda" disabled={enviando}>
       <div className="criar-grade">
         <div className="criar-esq">
           <Card titulo="1. Fundo do certificado">
@@ -166,20 +176,35 @@ export function Criar() {
               claroNoClaro={claroNoClaro} onSelecionar={setSelecionado} onMudar={setCampos} />
             <div className="ui-campo">
               <label htmlFor="criar-descricao">Descrição</label>
-              <textarea id="criar-descricao" rows={3} maxLength={LIMITES.descricao} value={descricao} onChange={(e) => setDescricao(e.target.value)} />
+              <textarea
+                id="criar-descricao"
+                rows={3}
+                maxLength={LIMITES.descricao}
+                value={descricao}
+                aria-invalid={pessoalNaDescricao || undefined}
+                aria-describedby={pessoalNaDescricao ? 'criar-descricao-erro' : undefined}
+                onChange={(e) => setDescricao(e.target.value)}
+              />
+              {pessoalNaDescricao && <p id="criar-descricao-erro" className="ui-campo-erro">{pessoal.motivo}</p>}
             </div>
           </Card>
         </div>
       </div>
+      </fieldset>
 
       <Card titulo="3. Gerar e enviar">
-        <Campo rotulo="Código da turma" autoComplete="off" value={codigo} ajuda="Peça à equipe. O código não fica salvo no navegador." onChange={(e) => setCodigo(e.target.value)} />
-        <Botao variante="principal" disabled={bloqueio !== null} aria-describedby={bloqueio ? 'criar-motivo' : undefined} onClick={() => void enviar()}>
-          Gerar e enviar ao IPFS
-        </Botao>
+        <form onSubmit={aoEnviar}>
+          <fieldset className="criar-sem-borda" disabled={enviando}>
+            <Campo rotulo="Código da turma" autoComplete="off" value={codigo} ajuda="Peça à equipe. O código não fica salvo no navegador." onChange={(e) => setCodigo(e.target.value)} />
+          </fieldset>
+          <Botao type="submit" variante="principal" disabled={bloqueio !== null} aria-describedby={bloqueio ? 'criar-motivo' : undefined}>
+            Gerar e enviar ao IPFS
+          </Botao>
+        </form>
         {bloqueio && <p id="criar-motivo" className="criar-motivo">{bloqueio.texto}</p>}
         {msg && <Aviso tipo="erro" proximoPasso={msg.passo}>{msg.texto}</Aviso>}
-        {atual?.ok && <Resultado cidArte={atual.cidArte} cidJson={atual.cidJson} />}
+        {atual?.ok ? <Resultado cidArte={atual.cidArte} cidJson={atual.cidJson} />
+          : sessao.arte && <CodigosGuardados cidArte={sessao.arte.cidArte} cidJson={sessao.arte.cidJson} />}
       </Card>
     </Modulo>
   );
