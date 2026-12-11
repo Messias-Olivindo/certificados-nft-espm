@@ -63,5 +63,11 @@ export const rotuloReservado = (rotulo: string) => ROTULOS_RESERVADOS.has(normal
 export const FORMATO_ATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const FUSO_ATE_HORAS = 3; // -03:00
 
-// CTO decide: resposta do Pinata de chave sem usos (não medida). 429 sempre; 401/403 só se o corpo falar de limite.
-export const PINATA_LIMITE_CORPO = /max.?uses|usage|limit|quota|exceed/i;
+// Status do Pinata → erro. CTO decidiu 20:36 (decisoes.md, T07-30): só 403 é limite-atingido; 429 (taxa, temporário),
+// 401, 500 e todo o resto viram pinata-falhou. O corpo do erro do Pinata não é lido.
+// NÃO MEDIDO: o status real da chave legada com maxUses esgotado; a T-12 mede. Se não for 403, muda só aqui.
+export const PINATA_ERRO_POR_STATUS: ReadonlyMap<number, 'limite-atingido'> = new Map([[403, 'limite-atingido']]);
+
+// Orçamento TOTAL dos 2 uploads ao Pinata (o 2º usa só o que sobrou), abaixo dos 10 s padrão da Vercel.
+// Se a T-12 pôr maxDuration maior, pode subir; manter abaixo dele.
+export const PINATA_ORCAMENTO_MS = 8000;

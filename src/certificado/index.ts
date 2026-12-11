@@ -6,4 +6,4 @@ export type { ResultadoPedido } from './pedido.ts';
 export { lerArte } from './arte.ts';
 export type { ResultadoArte, MimeArte } from './arte.ts';
 export { prazoEncerrado, classificarErroPinata } from './envio.ts';
-export { LIMITES, rotuloBarrado, rotuloReservado } from './regras.ts';
+export { LIMITES, PINATA_ORCAMENTO_MS, rotuloBarrado, rotuloReservado } from './regras.ts';

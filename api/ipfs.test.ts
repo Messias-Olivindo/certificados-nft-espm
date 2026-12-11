@@ -240,13 +240,32 @@ describe('Pinata falhou / limite (sem repassar o corpo)', () => {
     expect(chamadas).toEqual([]);
   });
 
-  it('429 → limite-atingido', async () => {
-    respostasPinata = [() => new Response('Too Many Requests', { status: 429 })];
-    await recusa(pedido(), 429, 'limite-atingido');
+  // T07-30: só o status decide; 429 é taxa (temporário), não limite.
+  it('429 → 502 pinata-falhou (não é limite-atingido)', async () => {
+    respostasPinata = [() => new Response('{"error":"rate limit exceeded"}', { status: 429 })];
+    await recusa(pedido(), 502, 'pinata-falhou');
   });
 
-  it('403 "max uses" → limite-atingido', async () => {
-    respostasPinata = [() => new Response('{"error":{"reason":"KEY_MAX_USES"}}', { status: 403 })];
+  it.each([
+    ['"max uses"', '{"error":{"reason":"KEY_MAX_USES"}}'],
+    ['"limit"', 'limit segredo-do-pinata'],
+    ['qualquer coisa', 'qualquer coisa segredo-do-pinata'],
+  ])('403 com corpo %s → 429 limite-atingido, sem o corpo na resposta', async (_, corpoPinata) => {
+    respostasPinata = [() => new Response(corpoPinata, { status: 403 })];
+    const c = await recusa(pedido(), 429, 'limite-atingido');
+    expect(JSON.stringify(c)).not.toContain('segredo-do-pinata');
+    expect(JSON.stringify(c)).not.toContain('KEY_MAX_USES');
+    expect(!c.ok && c.detalhe).toMatch(/CID/); // aponta a saída "já tenho os CIDs"
+  });
+
+  it('o corpo do erro do Pinata nem é lido', async () => {
+    const lido = vi.fn();
+    respostasPinata = [() => {
+      const r = new Response('x', { status: 403 });
+      for (const m of ['text', 'json', 'arrayBuffer', 'blob'] as const) vi.spyOn(r, m).mockImplementation(lido);
+      return r;
+    }];
     await recusa(pedido(), 429, 'limite-atingido');
+    expect(lido).not.toHaveBeenCalled();
   });
 });

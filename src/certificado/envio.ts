@@ -1,5 +1,5 @@
 // Regras do envio que não dependem da Vercel: prazo e leitura do erro do Pinata.
-import { FORMATO_ATE, FUSO_ATE_HORAS, PINATA_LIMITE_CORPO } from './regras.ts';
+import { FORMATO_ATE, FUSO_ATE_HORAS, PINATA_ERRO_POR_STATUS } from './regras.ts';
 
 // Aberto até AAAA-MM-DD 23:59:59 -03:00 inclusive. Sem ATE ou com ATE fora do formato: encerrado (lado seguro).
 export function prazoEncerrado(ate: string | undefined, agora: number): boolean {
@@ -12,9 +12,6 @@ export function prazoEncerrado(ate: string | undefined, agora: number): boolean 
   return agora >= fim;
 }
 
-// O corpo só é lido para classificar: nunca repassado nem logado.
-export function classificarErroPinata(status: number, corpo: string): 'limite-atingido' | 'pinata-falhou' {
-  if (status === 429) return 'limite-atingido';
-  if ((status === 401 || status === 403) && PINATA_LIMITE_CORPO.test(corpo)) return 'limite-atingido';
-  return 'pinata-falhou';
-}
+// Só o status decide (tabela em regras.ts); o corpo do Pinata nunca é lido.
+export const classificarErroPinata = (status: number): 'limite-atingido' | 'pinata-falhou' =>
+  PINATA_ERRO_POR_STATUS.get(status) ?? 'pinata-falhou';

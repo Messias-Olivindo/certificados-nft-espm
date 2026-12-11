@@ -58,7 +58,7 @@ async function subir(jwt: string, conteudo: string, arquivo: string, tipo: strin
   form.append('pinataOptions', JSON.stringify({ cidVersion: 1 }));
   try {
     const r = await fetch(PINATA_URL, { method: 'POST', headers: { Authorization: `Bearer ${jwt}` }, body: form });
-    if (!r.ok) return { ok: false, erro: classificarErroPinata(r.status, await r.text().catch(() => '')) };
+    if (!r.ok) return { ok: false, erro: classificarErroPinata(r.status) }; // corpo do erro nunca é lido
     const dados: unknown = await r.json();
     const cid = typeof dados === 'object' && dados !== null ? (dados as { IpfsHash?: unknown }).IpfsHash : undefined;
     return typeof cid === 'string' && CID.test(cid) ? { ok: true, cid } : { ok: false, erro: 'pinata-falhou' };

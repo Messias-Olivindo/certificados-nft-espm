@@ -48,13 +48,14 @@ describe('prazoEncerrado', () => {
   });
 });
 
+// T07-30 (CTO decidiu 20:36): só o status decide; só 403 é limite-atingido.
 describe('classificarErroPinata', () => {
   it.each([
-    [429, '', 'limite-atingido'],
-    [403, '{"error":"This key has reached its max uses"}', 'limite-atingido'],
-    [401, 'usage limit exceeded', 'limite-atingido'],
-    [401, 'invalid token', 'pinata-falhou'],
-    [500, 'limit', 'pinata-falhou'],
-    [400, '', 'pinata-falhou'],
-  ] as const)('%i %s → %s', (status, corpo, esperado) => expect(classificarErroPinata(status, corpo)).toBe(esperado));
+    [403, 'limite-atingido'],
+    [429, 'pinata-falhou'],
+    [401, 'pinata-falhou'],
+    [500, 'pinata-falhou'],
+    [502, 'pinata-falhou'],
+    [200, 'pinata-falhou'],
+  ] as const)('%i → %s', (status, esperado) => expect(classificarErroPinata(status)).toBe(esperado));
 });
