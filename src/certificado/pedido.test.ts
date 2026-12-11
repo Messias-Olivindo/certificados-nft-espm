@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITES, montarJson, procurarDadoPessoal, rotuloBarrado, rotuloReservado, validarPedido } from './index';
-import { MOTIVO_ROTULO } from './regras';
+import { MOTIVO_ROTULO, normalizarParaChecagem } from './regras';
 import { campo, pedido, PNG_1X1 } from './fixtures';
 
 describe('procurarDadoPessoal (item 3)', () => {
@@ -61,6 +61,54 @@ describe('procurarDadoPessoal (item 3)', () => {
   });
 
   it('pedido limpo passa', () => expect(procurarDadoPessoal(pedido().campos, pedido().nome, pedido().descricao)).toBeNull());
+});
+
+// Volta 2 (revisões T-07 #3-#6): Unicode, rótulo com pontuação e CPF com espaço não driblam a regra.
+describe('dado pessoal camuflado', () => {
+  const ZW = '\u200B';
+  const comValor = (valor: string) => procurarDadoPessoal([campo({ id: 'x', rotulo: 'Equipe', valor })], 'Certificado', '');
+
+  it('normalizarParaChecagem: NFKC + sem \\p{Cf}', () => {
+    expect(normalizarParaChecagem(`１２３${ZW}４５６`)).toBe('123456');
+    expect(normalizarParaChecagem('ana＠espm.br')).toBe('ana@espm.br');
+    expect(normalizarParaChecagem('Trans\u00ADferível\u2060')).toBe('Transferível');
+  });
+
+  it.each([`123${ZW}456`, '１２３４５６', 'ana＠espm.br', `ana${ZW}@espm.br`, `123.456${ZW}.789-09`])('valor "%s" barra', (v) => {
+    expect(comValor(v)?.campoId).toBe('x');
+  });
+
+  it.each([
+    ['rótulo', [campo({ id: 'x', rotulo: `RA${ZW} 123456`, valor: 'y' })], 'C', ''],
+    ['nome', [campo()], `Certificado １２３４５６`, ''],
+    ['descrição', [campo()], 'C', `contato ana＠espm.br`],
+  ] as const)('o padrão vale também no %s', (_, campos, nome, descricao) => {
+    expect(procurarDadoPessoal([...campos], nome, descricao)).not.toBeNull();
+  });
+
+  it('o texto que vai ao SVG/JSON não muda (a normalização é só para checar)', () => {
+    const p = pedido({ campos: [campo({ rotulo: 'Ｅｑｕｉｐｅ', valor: `Trilha${ZW}１` })] });
+    expect(validarPedido(p)).toEqual({ ok: true, pedido: p });
+    expect(montarJson(p, 'bafy').attributes[0]).toEqual({ trait_type: 'Ｅｑｕｉｐｅ', value: `Trilha${ZW}１` });
+  });
+
+  it.each([`No${ZW}me`, 'Ｎｏｍｅ', 'R.A.', 'C.P.F.', 'E\u2011mail', 'E\u2013mail', 'E\u2212mail', 'e_mail', 'Nome-do-curso', 'r.a', `C${ZW}PF`])(
+    'rótulo "%s" barra',
+    (rotulo) => {
+      expect(rotuloBarrado(rotulo)).toBe(true);
+      expect(procurarDadoPessoal([campo({ id: 'r', rotulo, valor: 'x' })], 'C', '')).toEqual({ campoId: 'r', motivo: MOTIVO_ROTULO });
+    },
+  );
+
+  it.each(['Transferível\u200B', 'Trans\u00ADferível', 'Ｔｒａｎｓｆｅｒíｖｅｌ'])('"%s" é reservado → campos-invalidos', (rotulo) => {
+    expect(rotuloReservado(rotulo)).toBe(true);
+    expect(validarPedido(pedido({ campos: [campo({ id: 't', rotulo })] }))).toMatchObject({ ok: false, erro: 'campos-invalidos', campoId: 't' });
+  });
+
+  // CPF: um padrão só, separadores '.', espaço ou '-' misturados.
+  it.each(['123 456 789 09', '123.456.789 09', '123.456.789-09', '12345678909', '123-456-789-09', '123.456 789.09'])('CPF "%s" barra', (v) => {
+    expect(comValor(v)?.motivo).toMatch(/CPF/);
+  });
 });
 
 describe('rotuloReservado', () => {

@@ -3,7 +3,7 @@ import type { Campo, Fundo, PedidoIpfs } from '../contracts/certificado';
 import type * as Contrato from '../contracts/certificado';
 import {
   CORES, ID_CAMPO, LIMITES, MOTIVO_ROTULO, PADROES_DADO_PESSOAL, ROTULO_TRANSFERIVEL, TAMANHOS,
-  rotuloBarrado, rotuloReservado,
+  normalizarParaChecagem, rotuloBarrado, rotuloReservado,
 } from './regras.ts';
 
 export type ResultadoPedido =
@@ -60,7 +60,7 @@ export function validarPedido(corpo: unknown): ResultadoPedido {
   return { ok: true, pedido: { codigoTurma, nome, descricao, fundo: fundoOk, campos: camposOk } };
 }
 
-const motivoDoTexto = (t: string) => PADROES_DADO_PESSOAL.find((p) => p.padrao.test(t))?.motivo;
+const motivoDoTexto = (t: string) => PADROES_DADO_PESSOAL.find((p) => p.padrao.test(normalizarParaChecagem(t)))?.motivo;
 
 export function procurarDadoPessoal(campos: Campo[], nome: string, descricao: string): { campoId?: string; motivo: string } | null {
   for (const c of campos) {

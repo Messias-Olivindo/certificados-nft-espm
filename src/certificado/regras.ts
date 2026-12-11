@@ -23,11 +23,15 @@ export const ID_CAMPO = /^[a-z0-9-]{1,32}$/;
 export const TAMANHOS: ReadonlyMap<Tamanho, number> = new Map([['P', 36], ['M', 56], ['G', 88]]);
 export const CORES: ReadonlyMap<CorTexto, string> = new Map([['clara', '#F7F5F0'], ['escura', '#0B2545']]);
 
-// Dado pessoal no texto.
+// Só para CHECAR dado pessoal (o texto que vai ao SVG/JSON não muda): largura cheia e ＠ viram ASCII (NFKC) e
+// invisíveis (\p{Cf}: U+200B, U+00AD, U+2060…) somem, para "123\u200B456", "１２３４５６" e "No\u200Bme" não driblarem a regra.
+export const normalizarParaChecagem = (s: string) => s.normalize('NFKC').replace(/\p{Cf}/gu, '');
+
+// Dado pessoal no texto (sempre depois de normalizarParaChecagem).
 export const PADROES_DADO_PESSOAL: readonly { padrao: RegExp; motivo: string }[] = [
   { padrao: /[^\s@]+@[^\s@]+\.[^\s@]+/, motivo: 'Parece um e-mail. O certificado é público: não coloque dado de aluno.' },
-  { padrao: /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/, motivo: 'Parece um CPF. O certificado é público: não coloque dado de aluno.' },
-  { padrao: /(?<!\d)\d{11}(?!\d)/, motivo: 'Parece um CPF. O certificado é público: não coloque dado de aluno.' },
+  // CPF 3-3-3-2 com '.', espaço ou '-' (ou nada) entre os grupos, misturados: 123.456.789 09, 123 456 789 09, 12345678909.
+  { padrao: /(?<!\d)\d{3}[.\s-]?\d{3}[.\s-]?\d{3}[.\s-]?\d{2}(?!\d)/, motivo: 'Parece um CPF. O certificado é público: não coloque dado de aluno.' },
   // shortcut: RA = 6+ dígitos seguidos, porque o formato real do RA da ESPM ainda não foi medido; trocar quando medir.
   // CTO decidiu 20:36 (decisoes.md, T07-11): 14122026 e ESPM-123456 seguem barrados; o motivo ensina a escrever a data.
   { padrao: /(?<!\d)\d{6,}(?!\d)/, motivo: 'Parece um RA; se for data, escreva 14/12/2026. O certificado é público: não coloque dado de aluno.' },
@@ -46,16 +50,21 @@ export const MOTIVO_ROTULO = "Esse rótulo pede dado de aluno. O certificado é 
 export const ROTULO_TRANSFERIVEL = 'Transferível';
 const ROTULOS_RESERVADOS: ReadonlySet<string> = new Set(['transferivel']);
 
-// minúsculo, sem acento, sem pontuação nas pontas, espaços colapsados
+// minúsculo, sem acento, sem invisíveis, hífens unificados, sem pontuação nas pontas, espaços colapsados
 export function normalizarRotulo(rotulo: string): string {
-  return rotulo
+  return normalizarParaChecagem(rotulo)
+    .replace(/[\u2010-\u2015\u2212]/g, '-') // ‐ ‑ ‒ – — ― − viram "-" (pega "E‑mail", "E–mail")
     .normalize('NFD').replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '');
 }
-export const rotuloBarrado = (rotulo: string) =>
-  normalizarRotulo(rotulo).replace(/\be[ -]?mail\b/g, 'email').split(/[^a-z0-9]+/).some((p) => PALAVRAS_BARRADAS.has(p));
+// Duas leituras: (a) palavras separadas por qualquer não-alfanumérico; (b) sem pontuação, quebrado por espaço
+// ("R.A." → "ra", "C.P.F." → "cpf", "e_mail" → "email").
+export function rotuloBarrado(rotulo: string): boolean {
+  const n = normalizarRotulo(rotulo).replace(/\be[ -]?mail\b/g, 'email');
+  return [...n.split(/[^a-z0-9]+/), ...n.replace(/[\p{P}\p{S}]/gu, '').split(' ')].some((p) => PALAVRAS_BARRADAS.has(p));
+}
 export const rotuloReservado = (rotulo: string) => ROTULOS_RESERVADOS.has(normalizarRotulo(rotulo));
 
 // Prazo: ATE=AAAA-MM-DD vale até 23:59:59 -03:00 desse dia, inclusive.
