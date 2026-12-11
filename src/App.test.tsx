@@ -58,7 +58,8 @@ describe('carteira por rota', () => {
   });
   afterEach(removerCarteira);
 
-  it.each([`/c/${CONTRATO}/0`, `/c/${CONTRATO}/0?embed=1`])('%s: 0 request e 0 ouvinte', async (rota) => {
+  // /C/… (maiúscula) também abre a página pública: o Router não diferencia caixa
+  it.each([`/c/${CONTRATO}/0`, `/c/${CONTRATO}/0?embed=1`, `/C/${CONTRATO}/0`])('%s: 0 request e 0 ouvinte', async (rota) => {
     montar(rota);
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(carteira.request).not.toHaveBeenCalled();

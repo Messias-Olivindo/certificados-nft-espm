@@ -10,7 +10,7 @@ import { Integracao } from './telas/integracao/Integracao';
 import { PaginaPublica } from './telas/publica/PaginaPublica';
 
 export function App() {
-  const publica = useLocation().pathname.startsWith('/c/');
+  const publica = useLocation().pathname.toLowerCase().startsWith('/c/'); // o Router não diferencia caixa: /C/… também é a página pública
   usarCarteiraViva(!publica); // a página pública (e o embed) não toca na carteira
   return (
     <Routes>
