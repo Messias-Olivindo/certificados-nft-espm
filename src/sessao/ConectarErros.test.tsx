@@ -18,7 +18,7 @@ function metamask(resposta: Record<string, unknown>) {
 async function clicar() {
   render(<Conectar />);
   fireEvent.click(screen.getByText('Conectar MetaMask'));
-  return (await screen.findByRole('alert')).textContent;
+  return (await screen.findByRole('alert', {}, { timeout: 4000 })).textContent;
 }
 beforeEach(() => { localStorage.clear(); limparSessao(); });
 afterEach(() => { cleanup(); delete (window as unknown as { ethereum?: unknown }).ethereum; });
@@ -52,4 +52,14 @@ it('erro em inglês sem acento: cai no genérico, nunca o texto cru', async () =
   const t = await clicar();
   expect(t).toBe('Algo deu errado. Tente de novo.');
   expect(t).not.toMatch(/JSON-RPC/);
+});
+
+it('RPC público responde em português (403): nunca mostra o texto cru do viem', async () => {
+  metamask({ eth_requestAccounts: [CONTA], eth_chainId: '0xaa36a7' });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Acesso bloqueado: você não tem permissão.</html>', { status: 403 })));
+  try {
+    const t = await clicar();
+    expect(t).toBe('Algo deu errado. Tente de novo.');
+    expect(t).not.toMatch(/Request body|eth_getBalance|HTTP request failed/);
+  } finally { vi.unstubAllGlobals(); }
 });

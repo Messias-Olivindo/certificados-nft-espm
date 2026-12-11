@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { BaseError } from 'viem';
 import { cadeia } from '../cadeia';
 import { REDE } from '../cadeia/rede';
 import type { Custo, Endereco } from '../contracts/tipos';
@@ -58,8 +59,8 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
       if (minha !== seq.current) return;
       setCusto(estimativa); setContratos(achados);
     } catch (e) {
-      // shortcut: texto com letra acentuada = mensagem em português de cadeia.ts, mostrada como veio; sem acento (inglês cru) cai no genérico. Troque por um código de erro se cadeia.ts passar a lançar mensagem sem acento.
-      setErro(e instanceof Error && /[ãõçáàâéêíóôú]/i.test(e.message) ? e.message : mensagemErro(e));
+      // shortcut: texto com letra acentuada = mensagem em português de cadeia.ts, mostrada como veio; BaseError do viem (RPC) leva URL e corpo do pedido, então cai no genérico mesmo acentuado. Troque por um código de erro se cadeia.ts passar a lançar mensagem sem acento.
+      setErro(e instanceof Error && !(e instanceof BaseError) && /[ãõçáàâéêíóôú]/i.test(e.message) ? e.message : mensagemErro(e));
     } finally {
       if (minha === seq.current) setOcupado(false);
     }
