@@ -5,8 +5,7 @@ import { REDE } from '../../cadeia/rede';
 import type { Custo } from '../../contracts/tipos';
 import { mensagemErro } from './envio';
 import type { PropsTela } from './props';
-
-export const CHAVE_EQUIPE = 'espm.equipe';
+import { CHAVE_EQUIPE } from './rastros';
 
 function lerEquipe(): string {
   try { return localStorage.getItem(CHAVE_EQUIPE) ?? ''; } catch { return ''; }

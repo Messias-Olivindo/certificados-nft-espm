@@ -3,8 +3,8 @@ import { cadeia } from '../../cadeia';
 import type { TokenInfo } from '../../contracts/tipos';
 import { KitEntrega } from '../../kit/KitEntrega';
 import { montarKit } from '../../kit/montarKit';
-import { CHAVE_EQUIPE } from './TelaPublicar';
 import type { PropsTela } from './props';
+import { CHAVE_EQUIPE } from './rastros';
 
 const MSG_SOURCIFY = {
   verificado: 'Código verificado no Sourcify.',

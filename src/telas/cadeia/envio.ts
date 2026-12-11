@@ -1,4 +1,5 @@
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
+import { CHAVE_ENVIO } from './rastros';
 
 const mesmo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
@@ -62,9 +63,7 @@ export function mensagemErro(e: unknown, aoPublicar = false): string {
   return `${motivo} Veja a situação de cada carteira na lista abaixo. Quem aparece como "não enviado" não foi enviado; quem aparece como "situação desconhecida" precisa ser conferido no Etherscan antes de tentar de novo.`;
 }
 
-// Marcador no localStorage: se a aba recarregar no meio do envio, o assistente pode ter perdido o estado.
-const CHAVE_ENVIO = 'espm.envio';
-
+// Marcador no localStorage (CHAVE_ENVIO): se a aba recarregar no meio do envio, a tela pode ter perdido o estado.
 export function guardarEnvio(contrato: Endereco, resultados: ResultadoEmissao[]): void {
   try {
     localStorage.setItem(CHAVE_ENVIO, JSON.stringify({ contrato, resultados }, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
