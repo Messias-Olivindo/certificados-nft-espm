@@ -304,6 +304,34 @@ it('T10-08: a 2ª entrada com a arte fora do gateway mostra "não abriu" e trava
   expect(botaoEmitir().disabled).toBe(true);
 });
 
+// ---------- T-10 volta 1, item 3: corrida entre pares (o resultado de A não vale para B) ----------
+const ARTE_B = { cidArte: 'bafy' + 'f'.repeat(52), cidJson: 'bafy' + 'g'.repeat(52), origem: 'colada', conferida: false } as const;
+
+it('item 3: A conferiu e liberou; a Sessão troca para B e o gateway demora: volta a "Conferindo…" e o botão trava', async () => {
+  ipfsOk();
+  montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  simularIpfs({ json: 'pendente', arte: true }); // B nunca responde
+  act(() => gravar({ arte: ARTE_B }));
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(screen.getAllByText('Conferindo os códigos no IPFS…').length).toBeGreaterThan(0);
+  expect(botaoEmitir().getAttribute('aria-describedby')).toBe(screen.getAllByText('Conferindo os códigos no IPFS…').find((e) => e.id)!.id);
+});
+
+it('item 3: caixa "abri no celular" marcada para A; a Sessão troca para B (também sem arte): a caixa volta desmarcada e o botão trava', async () => {
+  simularIpfs({ json: 'ok', image: IMAGE, arte: false });
+  montarEmitir();
+  const caixaA = await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ });
+  fireEvent.click(caixaA);
+  expect(botaoEmitir().disabled).toBe(false);
+  simularIpfs({ json: 'ok', image: `ipfs://${ARTE_B.cidArte}`, arte: false });
+  act(() => gravar({ arte: ARTE_B }));
+  const caixaB = (await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ })) as HTMLInputElement;
+  await waitFor(() => expect(screen.getByText(/Arte:.*não abriu/)).toBeTruthy());
+  expect(caixaB.checked).toBe(false);
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
 it('(f2) voltar com o IPFS bom também chama o fetch outra vez', async () => {
   const f = ipfsOk();
   const r = montarEmitir();
