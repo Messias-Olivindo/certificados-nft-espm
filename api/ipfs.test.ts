@@ -279,9 +279,9 @@ describe('Pinata falhou / limite (sem repassar o corpo)', () => {
     ['"max uses"', '{"error":{"reason":"KEY_MAX_USES"}}'],
     ['"limit"', 'limit segredo-do-pinata'],
     ['qualquer coisa', 'qualquer coisa segredo-do-pinata'],
-  ])('403 com corpo %s → 429 limite-atingido, sem o corpo na resposta', async (_, corpoPinata) => {
+  ])('403 com corpo %s → 502 limite-atingido (contrato: 502 Pinata), sem o corpo na resposta', async (_, corpoPinata) => {
     respostasPinata = [() => new Response(corpoPinata, { status: 403 })];
-    const c = await recusa(pedido(), 429, 'limite-atingido');
+    const c = await recusa(pedido(), 502, 'limite-atingido');
     expect(JSON.stringify(c)).not.toContain('segredo-do-pinata');
     expect(JSON.stringify(c)).not.toContain('KEY_MAX_USES');
     expect(!c.ok && c.detalhe).toMatch(/CID/); // aponta a saída "já tenho os CIDs"
@@ -294,7 +294,7 @@ describe('Pinata falhou / limite (sem repassar o corpo)', () => {
       for (const m of ['text', 'json', 'arrayBuffer', 'blob'] as const) vi.spyOn(r, m).mockImplementation(lido);
       return r;
     }];
-    await recusa(pedido(), 429, 'limite-atingido');
+    await recusa(pedido(), 502, 'limite-atingido');
     expect(lido).not.toHaveBeenCalled();
   });
 });

@@ -19,7 +19,7 @@ const STATUS: ReadonlyMap<'ok' | ErroIpfs, number> = new Map<'ok' | ErroIpfs, nu
   ['arte-grande', 413],
   ['dado-pessoal', 422],
   ['campos-invalidos', 400],
-  ['limite-atingido', 429],
+  ['limite-atingido', 502], // contrato: 4xx erro do aluno / 502 Pinata (contracts/certificado.ts:40)
   ['pinata-falhou', 502],
 ]);
 
