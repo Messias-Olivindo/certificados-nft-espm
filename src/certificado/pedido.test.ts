@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIMITES, montarJson, procurarDadoPessoal, rotuloBarrado, rotuloReservado, validarPedido } from './index';
+import { MOTIVO_ROTULO } from './regras';
 import { campo, pedido, PNG_1X1 } from './fixtures';
 
 describe('procurarDadoPessoal (item 3)', () => {
@@ -19,29 +20,36 @@ describe('procurarDadoPessoal (item 3)', () => {
 
   it('o motivo nunca repete o dado', () => expect(comValor('fulano@espm.br')?.motivo).not.toContain('fulano'));
 
-  it('5 dígitos, data com hífen e texto comum passam', () => {
-    for (const v of ['12345', '2026-12-14', 'EQ-01', 'Trilha de Cripto']) expect(comValor(v)).toBeNull();
+  // T07-11 (CTO decidiu 20:36): 6+ dígitos isolados barram; os 5 controles passam.
+  it.each(['12345', '2026-12-14', '14/12/2026', 'EQ-01', '1600x1131', 'Trilha de Cripto'])('"%s" passa', (v) => expect(comValor(v)).toBeNull());
+
+  it.each(['14122026', 'ESPM-123456'])('"%s" barra como RA e o motivo ensina a escrever a data', (v) => {
+    const motivo = comValor(v)?.motivo;
+    expect(motivo).toContain('14/12/2026');
+    expect(motivo).toMatch(/RA/);
+    expect(motivo).toMatch(/público/);
   });
 
-  // Regra atual (CTO decide, regras.ts): 6+ dígitos seguidos barram mesmo quando são data ou código.
-  it('regra atual: 14122026 e ESPM-123456 são barrados', () => {
-    expect(comValor('14122026')).not.toBeNull();
-    expect(comValor('ESPM-123456')).not.toBeNull();
-  });
-
+  // T07-14 (CTO decidiu 20:36): barra se QUALQUER palavra inteira do rótulo estiver na lista.
   it.each([
-    'Nome', 'nome', 'NOME:', 'RA', 'ra', 'E-mail', 'e-mail', 'Email', 'EMAIL', 'CPF', 'cpf',
-    'Aluno', 'ALUNO', 'Matrícula', 'matricula', 'MATRICULA', 'Participante', 'participante', 'Membro', '  membro  ',
+    'Nome', 'nome', 'NOME:', 'Nome da equipe', 'Nome do curso', 'Nome do aluno', 'Nome completo', 'Membros: 5', 'Membros: Ana, Bia',
+    'RA', 'ra', 'RA do aluno', 'E-mail', 'e-mail', 'Email', 'EMAIL', 'e mail do contato', 'E-mail institucional', 'CPF', 'cpf',
+    'Aluno', 'ALUNO', 'Alunos', 'Alunas', 'Aluna responsável', 'Matrícula', 'matricula', 'MATRÍCULAS', 'Participante',
+    'Participantes', 'Membro', '  membro  ', 'Membros da equipe',
   ])('barra o rótulo "%s"', (rotulo) => {
     expect(rotuloBarrado(rotulo)).toBe(true);
-    expect(procurarDadoPessoal([campo({ id: 'r', rotulo, valor: 'Equipe 1' })], 'C', '')?.campoId).toBe('r');
+    expect(procurarDadoPessoal([campo({ id: 'r', rotulo, valor: 'Equipe 1' })], 'C', '')).toEqual({ campoId: 'r', motivo: MOTIVO_ROTULO });
   });
 
-  // Regra atual (CTO decide, regras.ts): igualdade exata, então "Nome do curso" passa.
-  it('regra atual: "Nome do curso", "Nome da equipe" e "Emissor" passam', () => {
-    for (const rotulo of ['Nome do curso', 'Nome da equipe', 'Emissor', 'Identificador'])
+  it.each(['Nomeação', 'Equipe', 'Emissor', 'Data', 'Título', 'Turma', 'Identificador', 'Carga horária', 'Curso', 'Gmail', 'Rafael'])(
+    'rótulo "%s" passa (palavra inteira, não pedaço)',
+    (rotulo) => {
+      expect(rotuloBarrado(rotulo)).toBe(false);
       expect(procurarDadoPessoal([campo({ rotulo, valor: 'Finance ESPM' })], 'C', '')).toBeNull();
-  });
+    },
+  );
+
+  it('o motivo do rótulo sugere a troca', () => expect(MOTIVO_ROTULO).toMatch(/use 'Equipe' ou 'Curso'/));
 
   it('olha o rótulo também pelo padrão de texto', () => {
     expect(procurarDadoPessoal([campo({ id: 'q', rotulo: 'fulano@espm.br', valor: 'x' })], 'C', '')?.campoId).toBe('q');

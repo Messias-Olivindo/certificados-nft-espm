@@ -29,16 +29,18 @@ export const PADROES_DADO_PESSOAL: readonly { padrao: RegExp; motivo: string }[]
   { padrao: /(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)/, motivo: 'Parece um CPF. O certificado é público: não coloque dado de aluno.' },
   { padrao: /(?<!\d)\d{11}(?!\d)/, motivo: 'Parece um CPF. O certificado é público: não coloque dado de aluno.' },
   // shortcut: RA = 6+ dígitos seguidos, porque o formato real do RA da ESPM ainda não foi medido; trocar quando medir.
-  // CTO decide: datas sem separador (14122026) e códigos como ESPM-123456 hoje são barrados por esta regra.
-  { padrao: /(?<!\d)\d{6,}(?!\d)/, motivo: 'Parece um RA ou número de documento. O certificado é público: não coloque dado de aluno.' },
+  // CTO decidiu 20:36 (decisoes.md, T07-11): 14122026 e ESPM-123456 seguem barrados; o motivo ensina a escrever a data.
+  { padrao: /(?<!\d)\d{6,}(?!\d)/, motivo: 'Parece um RA; se for data, escreva 14/12/2026. O certificado é público: não coloque dado de aluno.' },
 ];
 
-// Rótulos comparados por IGUALDADE exata depois de normalizar.
-// CTO decide: "Nome do curso", "Nome da equipe" (e também "Nome do aluno") hoje passam, porque não são iguais a "nome".
-export const ROTULOS_BARRADOS: ReadonlySet<string> = new Set([
-  'nome', 'ra', 'e-mail', 'email', 'cpf', 'aluno', 'matricula', 'participante', 'membro',
+// Rótulo barrado se QUALQUER palavra inteira dele estiver aqui (depois de normalizar e juntar "e-mail"/"e mail").
+// CTO decidiu 20:36 (decisoes.md, T07-14): palavra inteira, não igualdade exata, para pegar "Nome do aluno" e "Membros: 5";
+// "Nomeação" passa porque a palavra é outra.
+export const PALAVRAS_BARRADAS: ReadonlySet<string> = new Set([
+  'nome', 'ra', 'email', 'cpf', 'aluno', 'alunos', 'aluna', 'alunas', 'matricula', 'matriculas',
+  'participante', 'participantes', 'membro', 'membros',
 ]);
-export const MOTIVO_ROTULO = 'Esse rótulo pede dado de aluno (nome, RA, e-mail, CPF, matrícula). O certificado é público: use informações da equipe ou do curso.';
+export const MOTIVO_ROTULO = "Esse rótulo pede dado de aluno. O certificado é público: use 'Equipe' ou 'Curso'.";
 
 // "Transferível: não" é acrescentado sempre pelo servidor; ninguém pode mandar outro.
 export const ROTULO_TRANSFERIVEL = 'Transferível';
@@ -52,11 +54,12 @@ export function normalizarRotulo(rotulo: string): string {
     .replace(/\s+/g, ' ')
     .replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '');
 }
-export const rotuloBarrado = (rotulo: string) => ROTULOS_BARRADOS.has(normalizarRotulo(rotulo));
+export const rotuloBarrado = (rotulo: string) =>
+  normalizarRotulo(rotulo).replace(/\be[ -]?mail\b/g, 'email').split(/[^a-z0-9]+/).some((p) => PALAVRAS_BARRADAS.has(p));
 export const rotuloReservado = (rotulo: string) => ROTULOS_RESERVADOS.has(normalizarRotulo(rotulo));
 
 // Prazo: ATE=AAAA-MM-DD vale até 23:59:59 -03:00 desse dia, inclusive.
-// CTO decide: ATE ausente ou inválido FECHA o envio (o site fica no ar sem prazo; M1-4(3)).
+// CTO decidiu 20:36 (decisoes.md, T07-35): ATE ausente ou inválido FECHA o envio (o site fica no ar sem prazo; M1-4(3)).
 export const FORMATO_ATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const FUSO_ATE_HORAS = 3; // -03:00
 
