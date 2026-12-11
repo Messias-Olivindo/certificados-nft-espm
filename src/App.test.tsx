@@ -19,7 +19,7 @@ it.each([
   ['/publicar', 'Publicar o contrato'],
   ['/emitir', 'Entregar aos membros'],
   ['/prova', 'Prova e kit'],
-  ['/integracao', 'Levar para o seu sistema'],
+  ['/integracao', 'Mostrar no seu site'],
 ])('rota %s monta (h1 "%s")', (rota, titulo) => {
   montar(rota);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(titulo);
@@ -31,9 +31,9 @@ it('/c/:contrato/:id monta a página pública, fora da moldura de módulo', () =
   expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
 });
 
-it('/integracao fica fora da moldura de módulo (sem painel da sessão)', () => {
+it('/integracao usa a moldura de módulo (com painel da sessão)', () => {
   montar('/integracao');
-  expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
+  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
 });
 
 it.each(['/xyz', '/criar/x', '/api'])('T08-09: %s mostra "Página não encontrada" com link para o início', (rota) => {
