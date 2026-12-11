@@ -19,12 +19,24 @@ export function camposPadrao(hoje = new Date()): Campo[] {
   ];
 }
 
+// y do campo novo: entre 10 e 90, de 5 em 5, o que MAIS se afasta do campo mais próximo (empate: o mais baixo na imagem, y maior).
+// Assim campos novos não nascem empilhados no mesmo ponto.
+function yLivre(existentes: Campo[]): number {
+  let melhor = 90;
+  let folga = -1;
+  for (let y = 90; y >= 10; y -= 5) {
+    const d = Math.min(...existentes.map((c) => Math.abs(c.y - y)), Infinity);
+    if (d > folga) { folga = d; melhor = y; }
+  }
+  return melhor;
+}
+
 // id estável a-z0-9-: o primeiro "campo-N" que ainda não existe (não repete id depois de apagar).
 export function novoCampo(existentes: Campo[]): Campo {
   const usados = new Set(existentes.map((c) => c.id));
   let n = 1;
   while (usados.has(`campo-${n}`)) n++;
-  return { id: `campo-${n}`, rotulo: `Informação ${n}`, valor: '', naImagem: true, x: 50, y: 85, tamanho: 'M', cor: 'escura' };
+  return { id: `campo-${n}`, rotulo: `Informação ${n}`, valor: '', naImagem: true, x: 50, y: yLivre(existentes), tamanho: 'M', cor: 'escura' };
 }
 
 // O Título (id "titulo") dá o nome do pedido. Se a Sessão trouxer campos sem ele, vale o primeiro.
