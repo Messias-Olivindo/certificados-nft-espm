@@ -5,7 +5,8 @@ import { lerArte } from '../../certificado';
 export const LARGURA = 1600;
 export const ALTURA = 1131;
 const QUALIDADES = [0.85, 0.7, 0.55]; // se passar de 1 MB, tenta de novo mais comprimida
-const TIPOS = ['image/png', 'image/jpeg'];
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG = [0xff, 0xd8, 0xff];
 const PREFIXO = 'data:image/jpeg;base64,';
 
 export type ResultadoRedesenho = { ok: true; base64: string } | { ok: false; erro: 'formato' | 'pesada' };
@@ -35,9 +36,28 @@ async function carregar(arquivo: Blob): Promise<Fonte> {
   }
 }
 
+// Quem decide é a assinatura dos bytes: type e extensão vêm do nome do arquivo e mentem (um GIF chamado x.png).
+function primeirosBytes(arquivo: Blob): Promise<Uint8Array> {
+  return new Promise((ok, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(new Uint8Array(leitor.result as ArrayBuffer));
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsArrayBuffer(arquivo.slice(0, PNG.length));
+  });
+}
+
+async function ehPngOuJpeg(arquivo: Blob): Promise<boolean> {
+  try {
+    const b = await primeirosBytes(arquivo);
+    return [PNG, JPEG].some((assinatura) => b.length >= assinatura.length && assinatura.every((v, i) => b[i] === v));
+  } catch {
+    return false;
+  }
+}
+
 // Devolve só o base64, SEM "data:image/jpeg;base64," (o servidor recusa o prefixo).
 export async function redesenhar(arquivo: File): Promise<ResultadoRedesenho> {
-  if (!TIPOS.includes(arquivo.type)) return { ok: false, erro: 'formato' };
+  if (!(await ehPngOuJpeg(arquivo))) return { ok: false, erro: 'formato' };
   let fonte: Fonte;
   try {
     fonte = await carregar(arquivo);

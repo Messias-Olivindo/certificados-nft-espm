@@ -3,7 +3,12 @@ import { lerArte } from '../../certificado';
 import { JPEG_1X1 } from '../../certificado/fixtures';
 import { ALTURA, LARGURA, redesenhar } from './redesenhar';
 
-const arquivo = (tipo: string, conteudo = 'ORIGINAL-COM-GPS') => new File([conteudo], 'foto', { type: tipo });
+// A assinatura dos bytes decide (não o type nem o nome): PNG e JPEG de verdade começam assim.
+const ASSINATURA_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const ASSINATURA_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe1]);
+const comAssinatura = (tipo: string) => (tipo === 'image/png' ? ASSINATURA_PNG : ASSINATURA_JPEG);
+const arquivo = (tipo: string, conteudo = 'ORIGINAL-COM-GPS') => new File([comAssinatura(tipo), conteudo], 'foto', { type: tipo });
+const bytes = (b: number[] | string, nome = 'x.png', tipo = 'image/png') => new File([typeof b === 'string' ? b : new Uint8Array(b)], nome, { type: tipo });
 const grande = btoa('\xff\xd8\xff' + 'a'.repeat(1_100_000) + '\xff\xd9'); // JPEG de ~1,1 MB: passa de 1 MB
 const jpeg = (b64: string) => `data:image/jpeg;base64,${b64}`;
 
@@ -65,9 +70,35 @@ describe('redesenhar (M1b-7: sem EXIF/GPS, cabe em 1 MB)', () => {
     expect(await redesenhar(arquivo('image/jpeg'))).toEqual({ ok: false, erro: 'pesada' });
   });
 
-  it.each(['image/heic', 'image/gif', 'image/webp', 'application/pdf', ''])('tipo "%s" é recusado sem abrir a imagem', async (tipo) => {
-    expect(await redesenhar(arquivo(tipo))).toEqual({ ok: false, erro: 'formato' });
+  it.each(['image/heic', 'image/gif', 'image/webp', 'application/pdf', ''])('tipo "%s" com conteúdo que não é PNG/JPEG é recusado sem abrir a imagem', async (tipo) => {
+    expect(await redesenhar(new File(['ORIGINAL-COM-GPS'], 'foto', { type: tipo }))).toEqual({ ok: false, erro: 'formato' });
     expect(createImageBitmap).not.toHaveBeenCalled();
+  });
+
+  describe('assinatura dos bytes (T09-02)', () => {
+    const GIF = [...'GIF89a'].map((c) => c.charCodeAt(0)).concat([1, 0, 1, 0, 0, 0]);
+    it('GIF com nome .png e type image/png é recusado e a imagem nem é aberta', async () => {
+      const Imagem = vi.fn();
+      vi.stubGlobal('Image', Imagem);
+      expect(await redesenhar(bytes(GIF, 'x.png', 'image/png'))).toEqual({ ok: false, erro: 'formato' });
+      expect(createImageBitmap).not.toHaveBeenCalled();
+      expect(Imagem).not.toHaveBeenCalled();
+    });
+    it('PNG só com a assinatura, type vazio e sem extensão: aceito (decide o byte, não o type)', async () => {
+      expect(await redesenhar(bytes([...ASSINATURA_PNG, 0, 0, 0, 13], 'sem-extensao', ''))).toEqual({ ok: true, base64: JPEG_1X1 });
+    });
+    it('JPEG só com a assinatura, mesmo com type errado: aceito', async () => {
+      expect(await redesenhar(bytes([0xff, 0xd8, 0xff, 0xe0, 0, 16], 'x.heic', 'image/heic'))).toEqual({ ok: true, base64: JPEG_1X1 });
+    });
+    it.each([
+      ['vazio', []],
+      ['3 bytes que não são JPEG', [1, 2, 3]],
+      ['PNG cortado no meio da assinatura', [0x89, 0x50, 0x4e, 0x47]],
+      ['começa como JPEG mas falta 1 byte', [0xff, 0xd8]],
+    ])('arquivo %s é recusado', async (_n, b) => {
+      expect(await redesenhar(bytes(b))).toEqual({ ok: false, erro: 'formato' });
+      expect(createImageBitmap).not.toHaveBeenCalled();
+    });
   });
 
   it('arquivo que diz ser JPG mas não abre como imagem: formato', async () => {
