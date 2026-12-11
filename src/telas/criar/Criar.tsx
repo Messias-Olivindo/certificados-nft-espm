@@ -92,6 +92,7 @@ export function Criar() {
     const r = await redesenhar(arquivo);
     if (minha !== leituraRef.current) return;
     setPreparando(false);
+    setCaixa(false); // a arte que terminou de carregar é outra: o aluno ainda não a confirmou
     if (r.ok) {
       setArte(r.base64);
       setVersaoArte((v) => v + 1);
@@ -154,7 +155,7 @@ export function Criar() {
                 />
                 {erroArte && <Aviso tipo="erro">{erroArte}</Aviso>}
                 <label className="criar-opcao">
-                  <input type="checkbox" checked={caixa} onChange={(e) => setCaixa(e.target.checked)} />
+                  <input type="checkbox" checked={caixa} disabled={preparando} onChange={(e) => setCaixa(e.target.checked)} />
                   Minha arte não tem nome, RA nem foto de pessoa
                 </label>
               </>
