@@ -212,7 +212,7 @@ it.each(['/emitir', '/prova'])('%s: com carteira e contrato já gravados na aber
 });
 
 it.each(['/emitir', '/prova'])('%s: contrato de outra conta é descartado ao conectar, e o aviso fica na tela', async (rota) => {
-  vi.spyOn(cadeiaMock, 'checarContrato').mockResolvedValue({ ok: false });
+  vi.spyOn(cadeiaMock, 'checarContrato').mockResolvedValue({ ok: false, reconhecido: true, motivo: 'dono é outro' });
   gravar({ contrato: CONTRATO });
   montar(rota);
   fireEvent.click(screen.getByText('Conectar MetaMask'));
