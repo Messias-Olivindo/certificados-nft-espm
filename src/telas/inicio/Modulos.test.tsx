@@ -534,5 +534,5 @@ it('/prova: cada token tem link para /c/<contrato>/<id> e há link para /integra
   montar('/prova');
   const publicas = await screen.findAllByRole('link', { name: 'Página pública' });
   expect(publicas.map((a) => a.getAttribute('href'))).toEqual([`/c/${CONTRATO}/0`, `/c/${CONTRATO}/1`]);
-  expect(screen.getByRole('link', { name: 'Levar para o seu sistema' }).getAttribute('href')).toBe(`/integracao?contrato=${CONTRATO}&cid=${CID}`);
+  expect(screen.getByRole('link', { name: 'Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${CONTRATO}&cid=${CID}`);
 });

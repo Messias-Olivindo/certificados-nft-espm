@@ -29,7 +29,8 @@ it('mostra trava, links seguros, kit e o Sourcify', async () => {
   const remix = screen.getByRole('link', { name: 'Abrir no Remix' });
   expect(remix.getAttribute('rel')).toBe('noopener noreferrer');
   expect(remix.getAttribute('target')).toBe('_blank');
-  expect(screen.getByRole('link', { name: 'Levar para o seu sistema' }).getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
+  expect(screen.getByRole('link', { name: 'Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
+  expect(screen.queryByRole('link', { name: 'Levar para o seu sistema' })).toBeNull();
   expect(screen.getAllByRole('link', { name: 'Página pública' })[1].getAttribute('href')).toBe(`/c/${C}/1`);
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toContain('4. Decisões: escrever à parte');
   fireEvent.click(screen.getByRole('button', { name: /Sourcify/ }));
@@ -42,7 +43,7 @@ it('item 7: a prova tem /c/<contrato>/<id> para cada token e /integracao com o c
   await screen.findAllByText(/foi recusado/);
   const publicas = screen.getAllByRole('link', { name: 'Página pública' });
   expect(publicas.map((a) => a.getAttribute('href'))).toEqual([`/c/${C}/0`, `/c/${C}/1`]);
-  const levar = screen.getByRole('link', { name: 'Levar para o seu sistema' });
+  const levar = screen.getByRole('link', { name: 'Mostrar no seu site' });
   expect(levar.getAttribute('href')).toBe(`/integracao?contrato=${C}&cid=bafyJ`);
   // nenhum desses é <a href> cru: o Link do react-router não recarrega a página
   const evento = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });

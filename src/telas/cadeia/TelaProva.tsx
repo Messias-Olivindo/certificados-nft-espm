@@ -64,7 +64,7 @@ if (!contrato) return <section><h2>Prova</h2><p>Publique o contrato e emita os c
       <p className="cadeia-acoes">
         <a {...nova(cadeia.linkExplorador(contrato, 'address'))}>Contrato no Etherscan</a>
         <a {...nova(cadeia.linkRemix(contrato))}>Abrir no Remix</a>
-        <Link className="cadeia-link" to={`/integracao?${params}`}>Levar para o seu sistema</Link>
+        <Link className="cadeia-link" to={`/integracao?${params}`}>Mostrar no seu site</Link>
       </p>
       <p><Botao onClick={() => void verificar()} disabled={verificando}>Verificar código no Sourcify</Botao></p>
       {sourcify && <Aviso tipo={sourcify === MSG_SOURCIFY.falhou ? 'erro' : 'ok'}>{sourcify}</Aviso>}
