@@ -380,3 +380,30 @@ it('4c (B4): o saldo acaba no meio do lote de 3 → estima só os 2 que falharam
   await waitFor(() => expect(screen.getByText(/ficou sem SepoliaETH/)).toBeTruthy());
   expect(m.estimar).toHaveBeenLastCalledWith({ emitir: 2 });
 });
+
+// ---------- T-10 volta 1, item 5 ----------
+it('5c: linhas com erro cru da cadeia aparecem em português com próximo passo; o texto cru NÃO aparece', async () => {
+  m.validar.mockReturnValue(validarOk([A, B, C]));
+  m.emitir.mockResolvedValue([
+    { membro: A, status: 'falhou', erro: 'a simulação recusou: execution reverted' },
+    { membro: B, status: 'falhou', erro: 'a simulação recusou: OwnableUnauthorizedAccount' },
+    { membro: C, status: 'falhou', erro: 'Saldo insuficiente na carteira. Pegue ETH de teste no faucet: https://x.example/faucet' },
+  ]);
+  montar();
+  fireEvent.click(botao());
+  const tabela = (await screen.findByRole('table')).textContent!;
+  expect(tabela).toContain('o contrato recusou entregar para esta carteira');
+  expect(tabela).toContain('a carteira conectada não é a dona deste contrato');
+  expect(tabela).toContain('sem SepoliaETH suficiente para pagar a taxa');
+  expect(tabela).not.toMatch(/reverted|OwnableUnauthorizedAccount|https:\/\/x\.example/);
+});
+
+it('5a: MetaMask em outra rede ao entregar → mensagem com o nome da rede e próximo passo (não "erro" genérico)', async () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  m.emitir.mockRejectedValue(new Error('A MetaMask está em outra rede. Este site só funciona na Sepolia: aceite a troca de rede na MetaMask e clique em conectar de novo.'));
+  montar();
+  fireEvent.click(botao());
+  const alerta = (await screen.findByText(/A MetaMask está em outra rede\. Este site só funciona na Sepolia\./)).closest('[role=alert]')!;
+  expect(alerta.textContent).toMatch(/Próximo passo: abra a MetaMask, escolha a rede Sepolia e clique de novo em "Tentar de novo só os que falharam"/);
+  expect(screen.queryByText(/O envio parou por um erro/)).toBeNull();
+});

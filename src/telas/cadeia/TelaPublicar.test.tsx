@@ -189,3 +189,14 @@ it('4a: a estimativa falha → o botão NÃO trava (a MetaMask mostra o valor); 
   await screen.findByText(/Não consegui estimar o custo/);
   expect(botao().disabled).toBe(false);
 });
+
+// ---------- T-10 volta 1, item 5a ----------
+it('5a: MetaMask em outra rede ao publicar → cita a rede (REDE.nome), diz que nada foi publicado e manda trocar a rede', async () => {
+  m.estimar.mockResolvedValue(semFalta);
+  m.publicar.mockRejectedValue(new Error('A MetaMask está em outra rede. Este site só funciona na Rede-Do-Teste: aceite a troca de rede na MetaMask e clique em conectar de novo.'));
+  render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+  fireEvent.click(botao());
+  const aviso = (await screen.findByText(/Este site só funciona na Rede-Do-Teste\. Nada foi publicado\./)).closest('[role=alert]')!;
+  expect(aviso.textContent).toMatch(/Próximo passo: abra a MetaMask, escolha a rede Rede-Do-Teste e clique de novo em "Publicar meu contrato"/);
+  expect(aviso.textContent).not.toMatch(/Etherscan/);
+});

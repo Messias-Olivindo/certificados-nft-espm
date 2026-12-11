@@ -9,7 +9,7 @@ import { Botao } from '../../ui/Botao';
 import { Campo } from '../../ui/Campo';
 import { CID_VALIDO, limparCid } from './cid';
 import { ErroEnvio } from './ErroEnvio';
-import { aplicarFalhas, causaErro, descreverErro, ehIncerto, guardarEnvio, lerEnvio, mesclar, mesmo, type ErroTela } from './envio';
+import { aplicarFalhas, causaErro, descreverErro, ehIncerto, guardarEnvio, lerEnvio, mesclar, mesmo, traduzirLinha, type ErroTela } from './envio';
 import type { PropsTela } from './props';
 import './cadeia.css';
 
@@ -164,7 +164,7 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
               {linhas.map((r) => (
                 <tr key={r.membro}>
                   <td><code>{r.membro}</code></td>
-                  <td>{ROTULO[r.status]}{r.erro ? `: ${r.erro}` : ''}</td>
+                  <td>{ROTULO[r.status]}{r.erro ? `: ${traduzirLinha(r.erro)}` : ''}</td>
                   <td>{r.txHash ? <a className="cadeia-link" href={cadeia.linkExplorador(r.txHash, 'tx')} target="_blank" rel="noopener noreferrer">ver no Etherscan</a> : '—'}</td>
                 </tr>
               ))}

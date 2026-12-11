@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
-import { SITUACAO_DESCONHECIDA, aplicarFalhas, ehRecusa, mensagemErro, guardarEnvio, lerEnvio } from './envio';
+import { REDE } from '../../cadeia/rede';
+import { SITUACAO_DESCONHECIDA, aplicarFalhas, causaErro, ehRecusa, mensagemErro, passoSeguinte, traduzirLinha, guardarEnvio, lerEnvio } from './envio';
 
 const [A, B, C] = ['0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40), '0x' + 'c'.repeat(40)] as Endereco[];
 const ok = (membro: Endereco, id: bigint): ResultadoEmissao => ({ membro, status: 'emitido', tokenId: id, txHash: '0xdef' });
@@ -57,5 +58,48 @@ describe('mensagemErro', () => {
   });
   it('não afirma que quem não aparece como emitido não foi enviado', () => {
     expect(mensagemErro(new Error('x'))).not.toContain('Quem não aparece como');
+  });
+});
+
+// ---------- T-10 volta 1, item 5 ----------
+const REDE_ERRADA = `A MetaMask está em outra rede. Este site só funciona na ${REDE.nome}: aceite a troca de rede na MetaMask e clique em conectar de novo.`;
+
+describe('item 5a: rede errada', () => {
+  it('é uma causa própria (também dentro de cause) e não vira "outro" nem "rede"', () => {
+    expect(causaErro(new Error(REDE_ERRADA))).toBe('rede-errada');
+    expect(causaErro(new Error('x', { cause: new Error(REDE_ERRADA) }))).toBe('rede-errada');
+    expect(causaErro(new Error('Failed to fetch'))).toBe('rede');
+  });
+  it('ao entregar: cita a rede pelo nome e mantém o texto da situação de cada carteira', () => {
+    const t = mensagemErro(new Error(REDE_ERRADA));
+    expect(t).toContain(`A MetaMask está em outra rede. Este site só funciona na ${REDE.nome}.`);
+    expect(t).toContain('situação de cada carteira');
+    expect(t).not.toContain('aceite a troca'); // nada de texto cru da cadeia
+  });
+  it('ao publicar: diz que nada foi publicado e não manda conferir o Etherscan', () => {
+    const t = mensagemErro(new Error(REDE_ERRADA), true);
+    expect(t).toBe(`A MetaMask está em outra rede. Este site só funciona na ${REDE.nome}. Nada foi publicado.`);
+    expect(t).not.toMatch(/Etherscan/);
+  });
+  it('próximo passo: abrir a MetaMask, escolher a rede e clicar no botão certo', () => {
+    expect(passoSeguinte('rede-errada', true)).toBe(`abra a MetaMask, escolha a rede ${REDE.nome} e clique de novo em "Publicar meu contrato".`);
+    expect(passoSeguinte('rede-errada', false)).toBe(`abra a MetaMask, escolha a rede ${REDE.nome} e clique de novo em "Tentar de novo só os que falharam".`);
+  });
+});
+
+describe('item 5c: traduzirLinha', () => {
+  it.each([
+    ['a simulação recusou: OwnableUnauthorizedAccount', /não é a dona deste contrato.*Próximo passo: conecte a carteira que publicou/],
+    ['a simulação recusou: execution reverted', /o contrato recusou entregar para esta carteira.*Próximo passo: confira o endereço/],
+    ['a simulação recusou: reverted', /o contrato recusou entregar/],
+    ['Saldo insuficiente na carteira. Pegue ETH de teste no faucet: https://x.example/faucet', /sem SepoliaETH suficiente para pagar a taxa.*Próximo passo: pegue no faucet/],
+  ])('%s → português com próximo passo', (cru, esperado) => {
+    const t = traduzirLinha(cru);
+    expect(t).toMatch(esperado);
+    expect(t).not.toMatch(/reverted|Ownable|https?:/);
+  });
+  it('o que não casa passa sem mudar (inclusive o que já está em português)', () => {
+    for (const t of ['sem saldo', 'recusado', 'não enviado', 'a transação reverteu na blockchain', 'este endereço não aceita certificados (é um contrato ou conta especial)'])
+      expect(traduzirLinha(t)).toBe(t);
   });
 });

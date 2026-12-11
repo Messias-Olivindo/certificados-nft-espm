@@ -1,4 +1,5 @@
 import type { Endereco, ResultadoEmissao } from '../../contracts/tipos';
+import { REDE } from '../../cadeia/rede';
 import { CHAVE_ENVIO } from './rastros';
 
 export const mesmo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -60,8 +61,17 @@ function ehSaldo(e: unknown): boolean {
   return false;
 }
 
-export type CausaErro = 'recusa' | 'saldo' | 'rede' | 'outro';
-export const causaErro = (e: unknown): CausaErro => (ehRecusa(e) ? 'recusa' : ehSaldo(e) ? 'saldo' : ehRede(e) ? 'rede' : 'outro');
+// A MetaMask está numa rede que não é a do site (a cadeia lança "A MetaMask está em outra rede…"): não é falha de internet.
+function ehRedeErrada(e: unknown): boolean {
+  let x = e as ErroLike | undefined;
+  for (let i = 0; x && typeof x === 'object' && i < 6; i++, x = x.cause as ErroLike | undefined) {
+    if (/outra rede/i.test(String(x.message ?? ''))) return true;
+  }
+  return false;
+}
+
+export type CausaErro = 'recusa' | 'saldo' | 'rede-errada' | 'rede' | 'outro';
+export const causaErro = (e: unknown): CausaErro => (ehRecusa(e) ? 'recusa' : ehSaldo(e) ? 'saldo' : ehRedeErrada(e) ? 'rede-errada' : ehRede(e) ? 'rede' : 'outro');
 
 // Nunca devolve o texto cru do erro (vem em inglês da MetaMask/fetch): traduz por tipo.
 export function mensagemErro(e: unknown, aoPublicar = false): string {
@@ -69,11 +79,12 @@ export function mensagemErro(e: unknown, aoPublicar = false): string {
   if (aoPublicar) {
     if (causa === 'recusa') return 'Você recusou o pedido na MetaMask. Nada foi publicado.';
     if (causa === 'saldo') return 'Sua carteira não tem SepoliaETH suficiente para pagar a taxa. Nada foi publicado.';
+    if (causa === 'rede-errada') return `A MetaMask está em outra rede. Este site só funciona na ${REDE.nome}. Nada foi publicado.`;
     const motivo = causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'Não deu certo publicar agora.';
     return `${motivo} Antes de tentar de novo, confira na MetaMask e no Etherscan se o contrato não foi publicado, para não criar dois.`;
   }
   if (causa === 'recusa') return 'Você recusou o pedido na MetaMask: os demais não foram enviados.';
-  const motivo = causa === 'saldo' ? 'Sua carteira ficou sem SepoliaETH suficiente para pagar a taxa.' : causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'O envio parou por um erro.';
+  const motivo = causa === 'saldo' ? 'Sua carteira ficou sem SepoliaETH suficiente para pagar a taxa.' : causa === 'rede-errada' ? `A MetaMask está em outra rede. Este site só funciona na ${REDE.nome}.` : causa === 'rede' ? 'Não consegui falar com a rede. Tente de novo.' : 'O envio parou por um erro.';
   return `${motivo} Veja a situação de cada carteira na lista abaixo. Quem aparece como "não enviado" não foi enviado; quem aparece como "situação desconhecida" precisa ser conferido no Etherscan antes de tentar de novo.`;
 }
 
@@ -81,12 +92,22 @@ export function mensagemErro(e: unknown, aoPublicar = false): string {
 export function passoSeguinte(causa: Exclude<CausaErro, 'saldo'>, aoPublicar: boolean): string {
   if (aoPublicar) {
     if (causa === 'recusa') return 'clique de novo em "Publicar meu contrato" e aceite o pedido na MetaMask.';
+    if (causa === 'rede-errada') return `abra a MetaMask, escolha a rede ${REDE.nome} e clique de novo em "Publicar meu contrato".`;
     if (causa === 'rede') return 'confira a sua internet, veja no Etherscan se o contrato não foi publicado e só então clique de novo em "Publicar meu contrato".';
     return 'veja no Etherscan se o contrato não foi publicado e só então clique de novo em "Publicar meu contrato".';
   }
   if (causa === 'recusa') return 'clique de novo em "Tentar de novo só os que falharam" e aceite o pedido na MetaMask.';
+  if (causa === 'rede-errada') return `abra a MetaMask, escolha a rede ${REDE.nome} e clique de novo em "Tentar de novo só os que falharam".`;
   if (causa === 'rede') return 'confira a sua internet e depois clique em "Tentar de novo só os que falharam".';
   return 'olhe a situação de cada carteira na lista abaixo antes de tentar de novo.';
+}
+
+// Texto por linha da tabela: a cadeia manda o motivo cru (inglês, nome de erro, URL). O que não casa passa sem mudar.
+export function traduzirLinha(erro: string): string {
+  if (/OwnableUnauthorizedAccount/.test(erro)) return 'a carteira conectada não é a dona deste contrato. Próximo passo: conecte a carteira que publicou o contrato e tente de novo.';
+  if (causaErro(new Error(erro)) === 'saldo') return 'sem SepoliaETH suficiente para pagar a taxa. Próximo passo: pegue no faucet (veja o aviso acima) e tente de novo.';
+  if (/\breverted\b/i.test(erro)) return 'o contrato recusou entregar para esta carteira. Próximo passo: confira o endereço; se for de um contrato ou conta especial, use a carteira pessoal (MetaMask) do membro.';
+  return erro;
 }
 
 export interface ErroTela { texto: string; causa: CausaErro; aoPublicar: boolean; faltaWei?: bigint }
