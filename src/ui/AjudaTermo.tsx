@@ -20,7 +20,14 @@ const TERMOS = {
 export function AjudaTermo({ termo }: { termo: keyof typeof TERMOS }) {
   const { nome, texto } = TERMOS[termo];
   return (
-    <details className="ui-ajuda">
+    <details
+      className="ui-ajuda"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !e.currentTarget.open) return;
+        e.currentTarget.open = false;
+        e.currentTarget.querySelector('summary')?.focus(); // o foco não pode sumir junto com o texto
+      }}
+    >
       <summary>o que é isso?<span className="ui-oculto"> ({nome})</span></summary>
       <p>{texto}</p>
     </details>

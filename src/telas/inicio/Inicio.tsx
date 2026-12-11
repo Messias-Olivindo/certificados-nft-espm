@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import type { Sessao } from '../../contracts/sessao';
 import { abreviar } from '../../metadado/formato';
 import { Conectar } from '../../sessao/Conectar';
@@ -32,6 +32,9 @@ function estados(s: Sessao): Record<keyof typeof MODULOS, { rota: string; falta:
 
 export function Inicio() {
   const [sessao] = usarSessao();
+  const navegar = useNavigate();
+  // Espaço não ativa <a>; Enter já ativa (não tratar: duplicaria a navegação).
+  const aoTeclar = (e: KeyboardEvent<HTMLAnchorElement>, rota: string) => { if (e.key === ' ') { e.preventDefault(); navegar(rota); } };
   const est = estados(sessao);
   const chaves = Object.keys(MODULOS) as (keyof typeof MODULOS)[];
   // 1 botão principal por tela: sem conexão é o Conectar; com conexão, o "Abrir" do primeiro card com "Falta" (ou do primeiro, se tudo feito).
@@ -54,7 +57,8 @@ export function Inicio() {
                 <p>{faz}</p>
                 <p><strong>Precisa:</strong> {precisa}</p>
                 <p>{estado}</p>
-                <p className="ui-acao"><Link className={k === principal ? 'botao botao-principal' : 'botao'} to={rota} aria-label={`Abrir: ${titulo}`}>Abrir</Link></p>
+                <p className="ui-acao"><Link className={k === principal ? 'botao botao-principal' : 'botao'} to={rota}
+                  onKeyDown={(e) => aoTeclar(e, rota)} aria-label={`Abrir: ${titulo}`}>Abrir</Link></p>
               </Card>
             </li>
           );

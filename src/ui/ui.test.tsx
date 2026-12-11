@@ -128,3 +128,25 @@ it('alvos de toque: "o que é isso?" e "← Início" têm min-height: 44px no CS
   render(<MemoryRouter><Modulo titulo="T" faz="f" precisa="p" /></MemoryRouter>);
   expect(screen.getByRole('link', { name: '← Início' }).className).toBe('ui-voltar');
 });
+
+it('AjudaTermo: ESC com o foco dentro fecha o texto e devolve o foco ao "o que é isso?"', () => {
+  render(<AjudaTermo termo="contrato" />);
+  const detalhes = document.querySelector('details') as HTMLDetailsElement;
+  const resumo = detalhes.querySelector('summary') as HTMLElement;
+  detalhes.open = true;
+  resumo.focus();
+  fireEvent.keyDown(resumo, { key: 'Escape' });
+  expect(detalhes.open).toBe(false);
+  expect(document.activeElement).toBe(resumo);
+  // ESC com o texto já fechado não faz nada
+  fireEvent.keyDown(resumo, { key: 'Escape' });
+  expect(detalhes.open).toBe(false);
+});
+
+it('AjudaTermo: outras teclas não fecham', () => {
+  render(<AjudaTermo termo="contrato" />);
+  const detalhes = document.querySelector('details') as HTMLDetailsElement;
+  detalhes.open = true;
+  fireEvent.keyDown(detalhes.querySelector('summary')!, { key: 'a' });
+  expect(detalhes.open).toBe(true);
+});

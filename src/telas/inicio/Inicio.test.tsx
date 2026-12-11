@@ -140,3 +140,22 @@ it('com conexão e tudo feito: o principal é o "Abrir" do primeiro card', () =>
   expect(principais()).toHaveLength(1);
   expect(screen.getByRole('link', { name: 'Abrir: Criar o certificado' }).className).toContain('botao-principal');
 });
+
+// T08-23: Espaço ativa o "Abrir" do card (o card é um link; só Enter ativava). O jsdom não faz o clique do Enter sozinho,
+// então o Enter fica de fora: o teste prova que o Espaço navega UMA vez e que o `preventDefault` evita a rolagem da página.
+it('Espaço no "Abrir" navega para a rota do card, uma vez, sem rolar a página', () => {
+  montar();
+  const link = screen.getByRole('link', { name: 'Abrir: Publicar o contrato' });
+  link.focus();
+  const solto = fireEvent.keyDown(link, { key: ' ' });
+  expect(solto).toBe(false); // preventDefault chamado
+  expect(screen.getByTestId('local').textContent).toBe('/publicar');
+});
+
+it('outras teclas não navegam (Enter fica com o clique nativo do link)', () => {
+  montar();
+  const link = screen.getByRole('link', { name: 'Abrir: Publicar o contrato' });
+  expect(fireEvent.keyDown(link, { key: 'Enter' })).toBe(true);
+  expect(fireEvent.keyDown(link, { key: 'a' })).toBe(true);
+  expect(screen.queryByTestId('local')).toBeNull();
+});
