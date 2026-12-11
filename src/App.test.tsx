@@ -1,8 +1,9 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { limparSessao } from './sessao/armazenamento';
+import { gravar, limparSessao } from './sessao/armazenamento';
+import { instalarCarteira, removerCarteira } from './sessao/carteiraFalsa';
 
 vi.mock('./cadeia', async () => ({ cadeia: (await import('./contracts/mock')).cadeiaMock }));
 
@@ -39,4 +40,27 @@ it('rota desconhecida cai no início', () => {
   montar('/xyz');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Certificados ESPM');
   expect(screen.getAllByRole('region')).toHaveLength(5);
+});
+
+// T08-17: a página pública e o embed não tocam na carteira (0 request, 0 ouvinte).
+describe('carteira por rota', () => {
+  let carteira: ReturnType<typeof instalarCarteira>;
+  beforeEach(() => {
+    carteira = instalarCarteira({ eth_accounts: [], eth_chainId: '0xaa36a7' });
+    gravar({ conexao: { conta: CONTRATO as never, chainId: 11155111, saldoWei: 1n } });
+  });
+  afterEach(removerCarteira);
+
+  it.each([`/c/${CONTRATO}/0`, `/c/${CONTRATO}/0?embed=1`])('%s: 0 request e 0 ouvinte', async (rota) => {
+    montar(rota);
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(carteira.request).not.toHaveBeenCalled();
+    expect(carteira.ouvintes).toEqual({});
+  });
+
+  it('controle: /publicar consulta eth_accounts e eth_chainId e escuta a carteira', async () => {
+    montar('/publicar');
+    await waitFor(() => expect(carteira.request.mock.calls.map(([a]) => a.method).sort()).toEqual(['eth_accounts', 'eth_chainId']));
+    expect(Object.keys(carteira.ouvintes).sort()).toEqual(['accountsChanged', 'chainChanged']);
+  });
 });

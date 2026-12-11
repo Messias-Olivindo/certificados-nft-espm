@@ -145,3 +145,26 @@ it('remove os ouvintes ao desmontar', () => {
   expect(c.ouvintes.accountsChanged).toEqual([]);
   expect(c.ouvintes.chainChanged).toEqual([]);
 });
+
+it('D1: a MetaMask bloqueada derruba a conexão; ao reconectar a MESMA conta, contrato e resultados ficam', async () => {
+  const c = instalarCarteira({ eth_accounts: [], eth_chainId: '0xaa36a7' });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'emitido', tokenId: 1n }] });
+  render(<Vivo />);
+  await waitFor(() => expect(lerSessao().conexao).toBeUndefined());
+  await c.emitir('accountsChanged', [A]);
+  await c.emitir('chainChanged', '0xaa36a7');
+  expect(lerSessao().contrato).toBe(CONTRATO);
+  expect(lerSessao().resultados).toHaveLength(1);
+  expect(screen.getByText('ok')).toBeTruthy(); // nenhum aviso "a carteira mudou"
+});
+
+it('controle: com conexão gravada, outra conta ainda limpa tudo', async () => {
+  const c = instalarCarteira({ eth_accounts: [A], eth_chainId: '0xaa36a7' });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'emitido', tokenId: 1n }] });
+  render(<Vivo />);
+  await esperar();
+  await c.emitir('accountsChanged', [B]);
+  expect(lerSessao().contrato).toBeUndefined();
+  expect(lerSessao().resultados).toEqual([]);
+  expect(screen.getByText('mudou')).toBeTruthy();
+});

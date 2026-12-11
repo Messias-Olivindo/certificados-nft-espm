@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { usarCarteiraViva } from './sessao/carteira';
 import { CriarStub } from './telas/inicio/CriarStub';
 import { EmitirModulo } from './telas/inicio/EmitirModulo';
@@ -9,7 +9,8 @@ import { Integracao } from './telas/integracao/Integracao';
 import { PaginaPublica } from './telas/publica/PaginaPublica';
 
 export function App() {
-  usarCarteiraViva();
+  const publica = useLocation().pathname.startsWith('/c/');
+  usarCarteiraViva(!publica); // a página pública (e o embed) não toca na carteira
   return (
     <Routes>
       <Route path="/" element={<Inicio />} />

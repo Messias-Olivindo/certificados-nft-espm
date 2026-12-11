@@ -39,9 +39,10 @@ async function bate(c: Conexao): Promise<boolean> {
 const igual = (a: Conexao | undefined, b: Conexao) =>
   !!a && a.conta.toLowerCase() === b.conta.toLowerCase() && a.chainId === b.chainId && a.saldoWei === b.saldoWei;
 
-/** Chamar UMA vez, em App. Reconfirma a conexão gravada e escuta a MetaMask. */
-function useCarteiraViva(): void {
+/** Chamar UMA vez, em App. Reconfirma a conexão gravada e escuta a MetaMask. `ativo=false` (página pública) não toca na carteira. */
+function useCarteiraViva(ativo = true): void {
   useEffect(() => {
+    if (!ativo) return;
     let vivo = true;
     const gravada = lerSessao().conexao;
     if (gravada) {
@@ -55,7 +56,8 @@ function useCarteiraViva(): void {
     const aoMudar = (mesma: (c: Conexao) => boolean) => {
       const s = lerSessao();
       if (s.conexao && mesma(s.conexao)) return; // a MetaMask também avisa quando o aluno acaba de conectar: não é mudança
-      if (!s.conexao && !s.contrato && s.resultados.length === 0) return; // nada da carteira para limpar (ex.: visitante)
+      // sem conexão gravada nada prova que a carteira é outra: a MetaMask também avisa ao desbloquear/trocar para a Sepolia, no meio do Conectar, que já confere o contrato guardado
+      if (!s.conexao) return;
       gravar({ conexao: undefined, contrato: undefined, resultados: [] });
       sinalizar(true);
     };
@@ -70,6 +72,6 @@ function useCarteiraViva(): void {
       eth?.removeListener?.('accountsChanged', contas);
       eth?.removeListener?.('chainChanged', rede);
     };
-  }, []);
+  }, [ativo]);
 }
 export const usarCarteiraViva = useCarteiraViva;
