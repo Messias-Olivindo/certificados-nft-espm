@@ -1,5 +1,5 @@
 // Funções puras de contracts/certificado.ts (mesmas assinaturas) + auxiliares do envio. Rodam no navegador e no Node.
-// Extensão .ts nos imports: a função da Vercel importa este arquivo e o Node roda o TS removendo só os tipos.
+// Extensão .ts nos imports: o Vite resolve direto; no build da Vercel, "rewriteRelativeImportExtensions" (tsconfig) troca por .js.
 export { escaparXml, montarSvg } from './svg.ts';
 export { procurarDadoPessoal, montarJson, validarPedido } from './pedido.ts';
 export type { ResultadoPedido } from './pedido.ts';
