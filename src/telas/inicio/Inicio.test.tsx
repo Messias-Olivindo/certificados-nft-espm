@@ -66,7 +66,7 @@ it('arte ainda não conferida (gerada): Emitir pede conferir a arte', () => {
 
 it('com contrato: Publicar e Mostrar no seu site feitos; Prova ainda falta emitir', () => {
   montar({ contrato: CONTRATO });
-  expect(estadoDe('Publicar o contrato')).toBe('✓ Feito');
+  expect(estadoDe('Publicar o contrato')).toBe('✓ Feito · contrato 0x7a3F…9c21');
   expect(estadoDe('Mostrar no seu site')).toBe('✓ Feito');
   expect(estadoDe('Prova e kit')).toBe('Falta: emitir os certificados');
 });
@@ -78,13 +78,24 @@ it('tudo pronto menos a emissão: Emitir diz "emitir os certificados"', () => {
 
 it('com resultado emitido: Entregar e Prova feitos; só "falhou" não conta', () => {
   montar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'emitido', tokenId: 0n }] });
-  expect(estadoDe('Entregar aos membros')).toBe('✓ Feito');
+  expect(estadoDe('Entregar aos membros')).toBe('✓ Feito · 1 emitido');
   expect(estadoDe('Prova e kit')).toBe('✓ Feito');
   cleanup();
   limparSessao();
   montar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'falhou' }] });
-  expect(estadoDe('Entregar aos membros')).not.toBe('✓ Feito');
+  expect(estadoDe('Entregar aos membros')).not.toMatch(/^✓ Feito/);
   expect(estadoDe('Prova e kit')).toBe('Falta: emitir os certificados');
+});
+
+it('T08-10: Feito mostra o contrato abreviado e quantos foram emitidos (falhou não conta)', () => {
+  montar({
+    conexao: CONEXAO, contrato: CONTRATO,
+    resultados: [{ membro: A, status: 'emitido', tokenId: 0n }, { membro: A, status: 'emitido', tokenId: 1n }, { membro: A, status: 'falhou' }],
+  });
+  expect(estadoDe('Publicar o contrato')).toBe('✓ Feito · contrato 0x7a3F…9c21');
+  expect(estadoDe('Entregar aos membros')).toBe('✓ Feito · 2 emitidos');
+  expect(estadoDe('Prova e kit')).toBe('✓ Feito');
+  expect(estadoDe('Mostrar no seu site')).toBe('✓ Feito');
 });
 
 it('link da integração: sem contrato, com contrato, com contrato e cidJson', () => {
