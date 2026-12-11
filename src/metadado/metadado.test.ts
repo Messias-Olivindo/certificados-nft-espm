@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { REDE } from '../cadeia/rede';
 import { conferirCids } from './conferirCids';
 import { gerarMetadado } from './gerarMetadado';
 import { abreviar, formatarEth } from './formato';
@@ -132,5 +133,58 @@ describe('conferirCids', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ image: 'ipfs://bafyA' })));
     imagem(false);
     expect(await conferirCids('bafyA', 'bafyJ', G)).toMatchObject({ json: 'ok', arte: 'falhou', liberaEmissao: false });
+  });
+});
+
+// T-10 item 6: gateways públicos limitam o uso (429 em 10/12: só o Pinata serviu). Ordem e lista de REDE.gatewaysIpfs não mudam.
+describe('conferirCids com os gateways da rede (429 e ordem)', () => {
+  const JSON_OK = () => new Response(JSON.stringify({ image: 'ipfs://bafyA' }), { status: 200 });
+  const ocupado = (status = 429) => new Response('', { status });
+  function imagens(carrega: (url: string) => boolean) {
+    const urls: string[] = [];
+    vi.stubGlobal('Image', class {
+      onload?: () => void; onerror?: () => void;
+      set src(u: string) { urls.push(u); queueMicrotask(() => (carrega(u) ? this.onload?.() : this.onerror?.())); }
+    });
+    return urls;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a lista e a ordem dos gateways continuam as medidas em 10/12', () => {
+    expect(REDE.gatewaysIpfs).toEqual(['https://gateway.pinata.cloud/ipfs/', 'https://4everland.io/ipfs/', 'https://ipfs.io/ipfs/']);
+  });
+  it.each([429, 500, 503])('JSON: gateway que devolve %i passa para o próximo e, se ele serve, libera', async (status) => {
+    const f = vi.fn().mockResolvedValueOnce(ocupado(status)).mockResolvedValueOnce(JSON_OK());
+    vi.stubGlobal('fetch', f); imagens(() => true);
+    expect(await conferirCids('bafyA', 'bafyJ')).toEqual({ json: 'ok', arte: 'ok', imageBate: true, liberaEmissao: true });
+    expect(f.mock.calls.map((c) => c[0])).toEqual([REDE.gatewaysIpfs[0] + 'bafyJ', REDE.gatewaysIpfs[1] + 'bafyJ']);
+  });
+  it('JSON: 429 nos dois primeiros e o terceiro serve: tentou os 3, em ordem', async () => {
+    const f = vi.fn().mockResolvedValueOnce(ocupado()).mockResolvedValueOnce(ocupado()).mockResolvedValueOnce(JSON_OK());
+    vi.stubGlobal('fetch', f); imagens(() => true);
+    expect((await conferirCids('bafyA', 'bafyJ')).liberaEmissao).toBe(true);
+    expect(f.mock.calls.map((c) => c[0])).toEqual(REDE.gatewaysIpfs.map((g) => g + 'bafyJ'));
+  });
+  it('todos os gateways respondem 429: o JSON é "falhou" (houve resposta), nunca "bloqueado"', async () => {
+    const f = vi.fn(async () => ocupado());
+    vi.stubGlobal('fetch', f); imagens(() => false);
+    const r = await conferirCids('bafyA', 'bafyJ');
+    expect(r).toEqual({ json: 'falhou', arte: 'falhou', imageBate: null, liberaEmissao: false });
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+  it('429 só no JSON e a arte abre: json falhou, arte ok, não libera', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ocupado())); imagens(() => true);
+    expect(await conferirCids('bafyA', 'bafyJ')).toMatchObject({ json: 'falhou', arte: 'ok', liberaEmissao: false });
+  });
+  it('a arte (<img>) tenta os 3 gateways em ordem e para no primeiro que carrega', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => JSON_OK()));
+    const urls = imagens((u) => u.startsWith(REDE.gatewaysIpfs[2]));
+    expect((await conferirCids('bafyA', 'bafyJ')).arte).toBe('ok');
+    expect(urls).toEqual(REDE.gatewaysIpfs.map((g) => g + 'bafyA'));
+    urls.length = 0;
+    imagens(() => true);
+    vi.stubGlobal('Image', class { onload?: () => void; set src(u: string) { urls.push(u); queueMicrotask(() => this.onload?.()); } });
+    await conferirCids('bafyA', 'bafyJ');
+    expect(urls).toEqual([REDE.gatewaysIpfs[0] + 'bafyA']); // o 1º serviu: não pergunta aos outros
   });
 });
