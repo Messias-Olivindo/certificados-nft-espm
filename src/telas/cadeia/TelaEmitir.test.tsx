@@ -109,7 +109,8 @@ it('zero endereços e CID vazio desabilitam', () => {
   montar();
   expect(botao().disabled).toBe(true);
   m.validar.mockReturnValue(validarOk([A]));
-  fireEvent.change(screen.getByLabelText(/CID/), { target: { value: '' } });
+  cleanup();
+  montar({ ...base, cidJson: undefined as unknown as string });
   expect(botao().disabled).toBe(true);
 });
 
@@ -152,33 +153,46 @@ it('D1: trocar de passo no meio do envio e voltar: sem "interrompido", botões t
   expect(screen.queryByText(/falhou/)).toBeNull();
 });
 
-const mudarCid = (v: string) => fireEvent.change(screen.getByLabelText('CID do JSON deste lote'), { target: { value: v } });
+const campoCid = () => screen.getByLabelText('CID do JSON deste lote') as HTMLInputElement;
 
-it('D4: CID "abc" é recusado (Emitir desabilitado, mensagem de formato)', () => {
+it('D4: CID "abc" na Sessão é recusado (Emitir desabilitado, mensagem manda ao painel)', () => {
   m.validar.mockReturnValue(validarOk([A]));
-  montar();
-  mudarCid('abc');
-  expect(screen.getByText(/formato inválido/)).toBeTruthy();
+  montar({ ...base, cidJson: 'abc' });
+  expect(screen.getByText(/formato inválido/).textContent).toContain('Já tenho os códigos (CID)');
   expect(botao().disabled).toBe(true);
 });
 
-it('D4: CID válido igual ao conferido no passo 2 não pede a caixa', () => {
+it('item 1: CID da Sessão vazio avisa e manda ao painel; Emitir desabilitado', () => {
   m.validar.mockReturnValue(validarOk([A]));
-  montar();
-  expect(screen.queryByText(/não foi conferido nos gateways/)).toBeNull();
-  expect(botao().disabled).toBe(false);
+  montar({ ...base, cidJson: undefined as unknown as string });
+  expect(screen.getByText(/Ainda não há código do JSON/).textContent).toContain('Já tenho os códigos (CID)');
+  expect(botao().disabled).toBe(true);
 });
 
-it('D4: CID válido diferente do conferido pede a caixa; sem marcar não emite, marcada libera', () => {
+it('D4: o campo do CID é só leitura e mostra o da Sessão; digitar outro CID NÃO muda o que é emitido', async () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  m.emitir.mockResolvedValue([{ membro: A, status: 'emitido' }]);
+  montar();
+  expect(campoCid().readOnly).toBe(true);
+  expect(campoCid().value).toBe(CID);
+  fireEvent.change(campoCid(), { target: { value: OUTRO_CID } });
+  expect(campoCid().value).toBe(CID); // o React reverte: o valor controlado é o da Sessão
+  expect(screen.getByText(`ipfs://${CID}`)).toBeTruthy();
+  fireEvent.click(botao());
+  await resolvido();
+  expect(m.emitir.mock.calls[0][2]).toBe(`ipfs://${CID}`);
+});
+
+it('item 1: a caixa "Confirmo que abri esse CID" não existe, com CID igual, outro CID digitado ou inválido', () => {
   m.validar.mockReturnValue(validarOk([A]));
   montar();
-  mudarCid(OUTRO_CID);
-  expect(screen.getByText(/Este CID não foi conferido nos gateways: se estiver errado, TODOS os certificados do lote saem com endereço quebrado e isso não tem conserto\./)).toBeTruthy();
-  expect(botao().disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText(/Confirmo que abri esse CID e funciona/));
-  expect(botao().disabled).toBe(false);
-  mudarCid(CID); // volta ao conferido: caixa some
+  fireEvent.change(campoCid(), { target: { value: OUTRO_CID } });
+  expect(screen.queryByLabelText(/Confirmo que abri/)).toBeNull();
   expect(screen.queryByText(/não foi conferido nos gateways/)).toBeNull();
+  cleanup();
+  montar({ ...base, cidJson: 'abc' });
+  expect(screen.queryByLabelText(/Confirmo que abri/)).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
 // ---------- T-10 ----------

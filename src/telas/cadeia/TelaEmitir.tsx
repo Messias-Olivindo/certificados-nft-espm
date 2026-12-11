@@ -24,32 +24,25 @@ const envioEmCurso = { ativo: false };
 export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   const contrato = estado.contrato;
   const [texto, setTexto] = useState('');
-  const [cidBruto, setCidBruto] = useState(estado.cidJson ?? '');
-  // O código do certificado da Sessão mudou (ex.: o aluno colou os códigos que já tinha): o campo acompanha.
-  const [cidDaSessao, setCidDaSessao] = useState(estado.cidJson);
-  if (estado.cidJson !== cidDaSessao) { setCidDaSessao(estado.cidJson); setCidBruto(estado.cidJson ?? ''); }
   // Linhas vêm do estado do assistente (o envio segue rodando se esta tela desmontar); o localStorage só cobre o recarregar da aba.
   const [recuperados] = useState(() => lerEnvio(contrato));
   const linhas = estado.resultados.length ? estado.resultados : recuperados;
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<ErroTela | null>(null);
   const enviandoRef = useRef(false); // duplo clique no mesmo tick: o estado ainda não atualizou
-  const [cidConfirmado, setCidConfirmado] = useState(''); // CID que o aluno marcou como "abri e funciona"
-  const cid = limparCid(cidBruto);
+  // O código do lote é SÓ o da Sessão: quem o troca (e o confere nos gateways) é o painel "Já tenho os códigos (CID)".
+  const cid = limparCid(estado.cidJson);
   const cidOk = CID_VALIDO.test(cid);
-  // CID diferente do que foi conferido nos gateways (passo 2): se estiver errado, o lote inteiro sai quebrado e não tem conserto.
-  const cidNaoConferido = cidOk && cid !== limparCid(estado.cidJson);
-  const cidSemConfirmar = cidNaoConferido && cidConfirmado !== cid;
   const v = useMemo(() => cadeia.validarEnderecos(texto, contrato), [texto, contrato]);
 
   // pendente sem envio rodando, ou tx de situação desconhecida: o aluno confere antes de emitir de novo
   const interrompido = !enviando && !envioEmCurso.ativo && linhas.some((r) => r.status === 'pendente' || ehIncerto(r));
   const bloqueado = enviando || envioEmCurso.ativo || interrompido || linhas.some((r) => r.status === 'pendente');
-  const podeEmitir = !!contrato && v.erros.length === 0 && v.validos.length > 0 && cidOk && !cidSemConfirmar && !bloqueado && !travaConferencia;
+  const podeEmitir = !!contrato && v.erros.length === 0 && v.validos.length > 0 && cidOk && !bloqueado && !travaConferencia;
   const falhados = linhas.filter((r) => r.status === 'falhou' && !ehIncerto(r)).map((r) => r.membro);
 
   async function executar(alvos: Endereco[], base: ResultadoEmissao[]) {
-    if (enviandoRef.current || !contrato || alvos.length === 0 || !cidOk || cidSemConfirmar || travaConferencia) return;
+    if (enviandoRef.current || !contrato || alvos.length === 0 || !cidOk || travaConferencia) return;
     enviandoRef.current = true;
     envioEmCurso.ativo = true;
     setEnviando(true);
@@ -122,20 +115,11 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
           <ol>{v.validos.map((m) => <li key={m}><code>{m}</code></li>)}</ol>
         </div>
       )}
-      <Campo rotulo="CID do JSON deste lote" value={cidBruto} onChange={(e) => setCidBruto(e.target.value)} disabled={enviando} />
+      <Campo rotulo="CID do JSON deste lote" value={cid} readOnly />
       <AjudaTermo termo="cid" />
-      {cid === '' && <Aviso tipo="erro">Informe o CID do JSON.</Aviso>}
-      {cid !== '' && !cidOk && <Aviso tipo="erro">Este CID não parece certo (formato inválido). Confira o que você colou.</Aviso>}
-      {cidOk && <p>Endereço gravado em cada certificado: <code>ipfs://{cid}</code>. Depois de emitido, não dá para trocar.</p>}
-      {cidNaoConferido && (
-        <Aviso tipo="erro">
-          <p><strong>Este CID não foi conferido nos gateways: se estiver errado, TODOS os certificados do lote saem com endereço quebrado e isso não tem conserto.</strong></p>
-          <label>
-            <input type="checkbox" checked={cidConfirmado === cid} onChange={(e) => setCidConfirmado(e.target.checked ? cid : '')} />
-            {' '}Confirmo que abri esse CID e funciona
-          </label>
-        </Aviso>
-      )}
+      {cid === '' && <Aviso tipo="erro">Ainda não há código do JSON: crie a arte ou use "Já tenho os códigos (CID)".</Aviso>}
+      {cid !== '' && !cidOk && <Aviso tipo="erro">O código guardado não parece certo (formato inválido). Troque pelo painel "Já tenho os códigos (CID)".</Aviso>}
+      {cidOk && <p>Endereço gravado em cada certificado: <code>ipfs://{cid}</code>. Depois de emitido, não dá para trocar. Para usar outro código, troque pelo painel "Já tenho os códigos (CID)", que confere antes.</p>}
       <p>
         <Botao variante="principal" onClick={emitir} disabled={!podeEmitir} aria-describedby={travaConferencia ? 'motivo-trava' : undefined}>
           {rotulo}
@@ -159,7 +143,7 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
             </tbody>
           </table>
           {falhados.length > 0 && (
-            <Botao onClick={() => void executar(falhados, linhas)} disabled={!cidOk || cidSemConfirmar || bloqueado || !!travaConferencia}>
+            <Botao onClick={() => void executar(falhados, linhas)} disabled={!cidOk || bloqueado || !!travaConferencia}>
               Tentar de novo só os que falharam ({falhados.length})
             </Botao>
           )}

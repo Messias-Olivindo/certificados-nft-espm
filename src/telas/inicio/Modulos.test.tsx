@@ -236,6 +236,48 @@ it('(e) colou, conferiu com falha e marcou a caixa do celular: continua liberado
   await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
 });
 
+// ---------- T-10 volta 1, item 1: o código do lote só muda pelo painel, que confere ----------
+const CID_NOVO_ARTE = 'bafy' + 'c'.repeat(52);
+const CID_NOVO_JSON = 'bafy' + 'd'.repeat(52);
+const colarNoPainel = (arte: string, json: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: arte } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: json } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+};
+
+it('item 1: trocar o código pelo painel com par que CONFERE libera e emite com o código NOVO', async () => {
+  simularIpfs({ json: 'ok', image: `ipfs://${CID_NOVO_ARTE}`, arte: true });
+  const espiao = vi.spyOn(cadeiaMock, 'emitir');
+  montarEmitir();
+  expect((screen.getByLabelText('CID do JSON deste lote') as HTMLInputElement).readOnly).toBe(true);
+  colarNoPainel(CID_NOVO_ARTE, CID_NOVO_JSON);
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar: emitir certificados' }));
+  await waitFor(() => expect((screen.getByLabelText('CID do JSON deste lote') as HTMLInputElement).value).toBe(CID_NOVO_JSON));
+  fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  fireEvent.click(botaoEmitir());
+  await waitFor(() => expect(espiao).toHaveBeenCalled());
+  expect(espiao.mock.calls[0][2]).toBe(`ipfs://${CID_NOVO_JSON}`);
+  await screen.findAllByText('emitido ✓'); // espera o envio acabar: a trava de "envio em curso" é global
+});
+
+it('item 1: par que NÃO confere no painel não troca o código: continua travado, sem "Continuar" e sem caixa de confirmar CID', async () => {
+  simularIpfs({ json: '404', arte: true });
+  const espiao = vi.spyOn(cadeiaMock, 'emitir');
+  montarEmitir();
+  await screen.findByText(/Não deu para confirmar os códigos/);
+  simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'e'.repeat(52), arte: true }); // image aponta para outra arte
+  colarNoPainel(CID_NOVO_ARTE, CID_NOVO_JSON);
+  expect((await screen.findAllByText(/aponta para outra arte/)).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: 'Continuar: emitir certificados' })).toBeNull();
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(lerSessao().arte?.cidJson).toBe(CID);
+  expect(screen.queryByLabelText(/Confirmo que abri esse CID/)).toBeNull();
+  fireEvent.click(botaoEmitir());
+  expect(espiao).not.toHaveBeenCalled();
+});
+
 it('(f) sair e voltar confere de novo: conferida=true gravada pela entrada anterior não vale', async () => {
   const f = ipfsOk();
   const r = montarEmitir();
