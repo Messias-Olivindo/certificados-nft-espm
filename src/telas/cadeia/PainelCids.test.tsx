@@ -46,3 +46,22 @@ it('Continuar entrega o par conferido', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
   expect(onLiberado).toHaveBeenCalledWith(ARTE_A, JSON_CID);
 });
+
+it('item 4: o painel tem o "o que é isso? (CID)" e ele abre o texto', () => {
+  render(<Painel onLiberado={vi.fn()} />);
+  const resumo = screen.getByText(/o que é isso\?/);
+  expect(resumo.textContent).toContain('(CID)');
+  fireEvent.click(resumo);
+  expect((resumo.closest('details') as HTMLDetailsElement).open).toBe(true);
+  expect(screen.getByText(/endereço de um arquivo guardado na internet/)).toBeTruthy();
+});
+
+it('item 7: os botões do painel são do Botao e nenhum é principal (o principal da página é o de emitir)', async () => {
+  const { container } = render(<Painel onLiberado={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: JSON_CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  fireEvent.click(await screen.findByRole('checkbox'));
+  const botoes = [...container.querySelectorAll('button')];
+  expect(botoes.length).toBe(2); // Conferir CIDs e Continuar
+  expect(botoes.every((b) => b.classList.contains('botao') && !b.classList.contains('botao-principal'))).toBe(true);
+});

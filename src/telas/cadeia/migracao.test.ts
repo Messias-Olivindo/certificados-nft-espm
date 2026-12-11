@@ -28,3 +28,19 @@ it('a chave espm.assistente.v1 só aparece em rastros.ts (lista de limpeza)', ()
   const culpados = codigo(RAIZ).filter((f) => !f.endsWith('rastros.ts') && readFileSync(f, 'utf8').includes('espm.assistente.v1'));
   expect(culpados).toEqual([]);
 });
+
+// Item 9: das pastas desta tarefa, nenhum código (fora testes) usa sessionStorage nem dangerouslySetInnerHTML,
+// e de src/contracts/ só entra tipo (os `declare function` de lá não têm corpo: importar valor derruba o build).
+const MINHAS = ['telas/cadeia', 'kit', 'metadado'].map((d) => join(RAIZ, d));
+const DO_MODULO_EMITIR = ['EmitirModulo.tsx', 'PublicarModulo.tsx', 'ProvaModulo.tsx', 'usarEstadoCadeia.ts'].map((f) => join(RAIZ, 'telas', 'inicio', f));
+const meusArquivos = () => [...MINHAS.flatMap(codigo), ...DO_MODULO_EMITIR];
+
+it('sem sessionStorage nem dangerouslySetInnerHTML', () => {
+  const culpados = meusArquivos().filter((f) => /sessionStorage|dangerouslySetInnerHTML/.test(readFileSync(f, 'utf8')));
+  expect(culpados).toEqual([]);
+});
+
+it('de src/contracts/ só `import type`', () => {
+  const valor = /^import\s+(?!type\b)[^;]*from\s+['"][^'"]*contracts\//m;
+  expect(meusArquivos().filter((f) => valor.test(readFileSync(f, 'utf8')))).toEqual([]);
+});

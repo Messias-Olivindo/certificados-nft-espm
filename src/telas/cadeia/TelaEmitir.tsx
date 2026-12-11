@@ -1,9 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { cadeia } from '../../cadeia';
 import type { Endereco, ResultadoEmissao, StatusEmissao } from '../../contracts/tipos';
+import { AjudaTermo } from '../../ui/AjudaTermo';
+import { Aviso } from '../../ui/Aviso';
+import { Botao } from '../../ui/Botao';
+import { Campo } from '../../ui/Campo';
 import { CID_VALIDO, limparCid } from './cid';
-import { aplicarFalhas, ehIncerto, guardarEnvio, lerEnvio, mensagemErro, mesclar } from './envio';
+import { ErroEnvio } from './ErroEnvio';
+import { aplicarFalhas, descreverErro, ehIncerto, guardarEnvio, lerEnvio, mesclar, type ErroTela } from './envio';
 import type { PropsTela } from './props';
+import './cadeia.css';
 
 const ROTULO: Record<StatusEmissao, string> = {
   pendente: 'enviando… confirme na MetaMask',
@@ -15,15 +21,18 @@ const ROTULO: Record<StatusEmissao, string> = {
 // Se esta tela desmontar no meio do envio (troca de passo), o envio continua; isto impede um segundo.
 const envioEmCurso = { ativo: false };
 
-export function TelaEmitir({ estado, atualizar }: PropsTela) {
+export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   const contrato = estado.contrato;
   const [texto, setTexto] = useState('');
   const [cidBruto, setCidBruto] = useState(estado.cidJson ?? '');
+  // O código do certificado da Sessão mudou (ex.: o aluno colou os códigos que já tinha): o campo acompanha.
+  const [cidDaSessao, setCidDaSessao] = useState(estado.cidJson);
+  if (estado.cidJson !== cidDaSessao) { setCidDaSessao(estado.cidJson); setCidBruto(estado.cidJson ?? ''); }
   // Linhas vêm do estado do assistente (o envio segue rodando se esta tela desmontar); o localStorage só cobre o recarregar da aba.
   const [recuperados] = useState(() => lerEnvio(contrato));
   const linhas = estado.resultados.length ? estado.resultados : recuperados;
   const [enviando, setEnviando] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<ErroTela | null>(null);
   const enviandoRef = useRef(false); // duplo clique no mesmo tick: o estado ainda não atualizou
   const [cidConfirmado, setCidConfirmado] = useState(''); // CID que o aluno marcou como "abri e funciona"
   const cid = limparCid(cidBruto);
@@ -36,11 +45,11 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   // pendente sem envio rodando, ou tx de situação desconhecida: o aluno confere antes de emitir de novo
   const interrompido = !enviando && !envioEmCurso.ativo && linhas.some((r) => r.status === 'pendente' || ehIncerto(r));
   const bloqueado = enviando || envioEmCurso.ativo || interrompido || linhas.some((r) => r.status === 'pendente');
-  const podeEmitir = !!contrato && v.erros.length === 0 && v.validos.length > 0 && cidOk && !cidSemConfirmar && !bloqueado;
+  const podeEmitir = !!contrato && v.erros.length === 0 && v.validos.length > 0 && cidOk && !cidSemConfirmar && !bloqueado && !travaConferencia;
   const falhados = linhas.filter((r) => r.status === 'falhou' && !ehIncerto(r)).map((r) => r.membro);
 
   async function executar(alvos: Endereco[], base: ResultadoEmissao[]) {
-    if (enviandoRef.current || !contrato || alvos.length === 0 || !cidOk || cidSemConfirmar) return;
+    if (enviandoRef.current || !contrato || alvos.length === 0 || !cidOk || cidSemConfirmar || travaConferencia) return;
     enviandoRef.current = true;
     envioEmCurso.ativo = true;
     setEnviando(true);
@@ -64,7 +73,7 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
     enviandoRef.current = false;
     setEnviando(false);
     publicar();
-    if (erro !== undefined) setAviso(mensagemErro(erro));
+    if (erro !== undefined) setAviso(await descreverErro(erro, false, () => cadeia.estimar({ emitir: alvos.length })));
   }
 
   function emitir() {
@@ -74,79 +83,85 @@ export function TelaEmitir({ estado, atualizar }: PropsTela) {
   }
 
   function confirmarInterrupcao() {
-    const fechado = linhas.map((r): ResultadoEmissao => (r.status === 'pendente' || ehIncerto(r) ? { membro: r.membro, status: 'falhou', erro: 'envio interrompido: conferido no passo 5', txHash: r.txHash } : r));
+    const fechado = linhas.map((r): ResultadoEmissao => (r.status === 'pendente' || ehIncerto(r) ? { membro: r.membro, status: 'falhou', erro: 'envio interrompido: conferido na Prova e kit', txHash: r.txHash } : r));
     atualizar({ resultados: fechado });
     if (contrato) guardarEnvio(contrato, fechado);
   }
 
-  if (!contrato) return <section><h2>Emitir certificados</h2><p>Antes, publique o contrato (passo anterior) ou informe o endereço de um contrato seu.</p></section>;
+  if (!contrato) return <section><h2>Emitir certificados</h2><p>Antes, publique o contrato ou informe o endereço de um contrato seu.</p></section>;
+
+  const total = v.validos.length;
+  const rotulo = enviando ? 'Entregando…' : total === 0 ? 'Entregar aos membros' : `Entregar a ${total} ${total === 1 ? 'membro' : 'membros'}`;
 
   return (
     <section>
       <h2>Emitir certificados</h2>
       {interrompido && (
-        <div role="alert">
-          <p><strong>Um envio foi interrompido: confira o estado no passo 5 antes de emitir de novo.</strong></p>
+        <Aviso tipo="erro">
+          <p><strong>Um envio foi interrompido: confira o estado na Prova e kit (e no Etherscan) antes de entregar de novo.</strong></p>
           <label>
             <input type="checkbox" onChange={(e) => e.target.checked && confirmarInterrupcao()} />
-            {' '}Conferi no passo 5 (e no Etherscan) e quero emitir de novo
+            {' '}Conferi na Prova e kit (e no Etherscan) e quero entregar de novo
           </label>
-        </div>
+        </Aviso>
       )}
       <label htmlFor="enderecos">Endereços das carteiras dos membros (um por linha)</label>
-      <textarea id="enderecos" rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} disabled={enviando} style={{ width: '100%' }} />
+      <textarea id="enderecos" className="cadeia-textarea" rows={6} value={texto} onChange={(e) => setTexto(e.target.value)} disabled={enviando} />
       {v.erros.length > 0 && (
-        <div role="alert">
+        <Aviso tipo="erro">
           <p><strong>Corrija as linhas com erro para poder emitir. Nenhum certificado será emitido enquanto houver erro:</strong></p>
           <ul>{v.erros.map((e) => <li key={e.linha}>Linha {e.linha}: <code>{e.texto}</code>: {e.motivo}</li>)}</ul>
-        </div>
+        </Aviso>
       )}
-      {v.validos.length > 0 && (
+      {total > 0 && (
         <div>
           <p>
-            <strong>{v.validos.length} {v.validos.length === 1 ? 'endereço válido' : 'endereços válidos'} de {v.validos.length + v.erros.length} {v.validos.length + v.erros.length === 1 ? 'linha' : 'linhas'}.</strong>
-            {v.erros.length === 0 && <> Vai emitir {v.validos.length === 1 ? 'um certificado' : `${v.validos.length} certificados`}, um para cada carteira abaixo. Confira com calma:</>}
+            <strong>{total} {total === 1 ? 'endereço válido' : 'endereços válidos'} de {total + v.erros.length} {total + v.erros.length === 1 ? 'linha' : 'linhas'}.</strong>
+            {v.erros.length === 0 && <> Vai emitir {total === 1 ? 'um certificado' : `${total} certificados`}, um para cada carteira abaixo. Confira com calma:</>}
           </p>
           <ol>{v.validos.map((m) => <li key={m}><code>{m}</code></li>)}</ol>
         </div>
       )}
-      <label htmlFor="cid">CID do JSON deste lote</label>
-      <input id="cid" value={cidBruto} onChange={(e) => setCidBruto(e.target.value)} disabled={enviando} style={{ width: '100%' }} />
-      {cid === '' && <p role="alert">Informe o CID do JSON.</p>}
-      {cid !== '' && !cidOk && <p role="alert">Este CID não parece certo (formato inválido). Confira o que você colou.</p>}
+      <Campo rotulo="CID do JSON deste lote" value={cidBruto} onChange={(e) => setCidBruto(e.target.value)} disabled={enviando} />
+      <AjudaTermo termo="cid" />
+      {cid === '' && <Aviso tipo="erro">Informe o CID do JSON.</Aviso>}
+      {cid !== '' && !cidOk && <Aviso tipo="erro">Este CID não parece certo (formato inválido). Confira o que você colou.</Aviso>}
       {cidOk && <p>Endereço gravado em cada certificado: <code>ipfs://{cid}</code>. Depois de emitido, não dá para trocar.</p>}
       {cidNaoConferido && (
-        <div role="alert">
+        <Aviso tipo="erro">
           <p><strong>Este CID não foi conferido nos gateways: se estiver errado, TODOS os certificados do lote saem com endereço quebrado e isso não tem conserto.</strong></p>
           <label>
             <input type="checkbox" checked={cidConfirmado === cid} onChange={(e) => setCidConfirmado(e.target.checked ? cid : '')} />
             {' '}Confirmo que abri esse CID e funciona
           </label>
-        </div>
+        </Aviso>
       )}
-      <button type="button" onClick={emitir} disabled={!podeEmitir}>
-        {enviando ? 'Emitindo…' : v.validos.length === 0 ? 'Emitir certificados' : `Emitir ${v.validos.length} ${v.validos.length === 1 ? 'certificado' : 'certificados'}`}
-      </button>
-      {aviso && <p role="alert">{aviso}</p>}
+      <p>
+        <Botao variante="principal" onClick={emitir} disabled={!podeEmitir} aria-describedby={travaConferencia ? 'motivo-trava' : undefined}>
+          {rotulo}
+        </Botao>
+        {travaConferencia && <span id="motivo-trava" className="cadeia-motivo">{travaConferencia}</span>}
+      </p>
+      {aviso && <ErroEnvio erro={aviso} />}
       {linhas.length > 0 && (
         <div aria-live="polite">
           <h3>Andamento</h3>
-          <table>
+          <table className="cadeia-tabela">
             <thead><tr><th>Carteira</th><th>Situação</th><th>Transação</th></tr></thead>
             <tbody>
               {linhas.map((r) => (
                 <tr key={r.membro}>
                   <td><code>{r.membro}</code></td>
                   <td>{ROTULO[r.status]}{r.erro ? `: ${r.erro}` : ''}</td>
-                  <td>{r.txHash ? <a href={cadeia.linkExplorador(r.txHash, 'tx')} target="_blank" rel="noopener noreferrer">ver no Etherscan</a> : '—'}</td>
+                  <td>{r.txHash ? <a className="cadeia-link" href={cadeia.linkExplorador(r.txHash, 'tx')} target="_blank" rel="noopener noreferrer">ver no Etherscan</a> : '—'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {falhados.length > 0 && (
-            <button type="button" onClick={() => void executar(falhados, linhas)} disabled={!cidOk || cidSemConfirmar || bloqueado}>
+            <Botao onClick={() => void executar(falhados, linhas)} disabled={!cidOk || cidSemConfirmar || bloqueado || !!travaConferencia}>
               Tentar de novo só os que falharam ({falhados.length})
-            </button>
+            </Botao>
           )}
         </div>
       )}
