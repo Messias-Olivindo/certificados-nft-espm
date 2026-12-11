@@ -1,8 +1,15 @@
 {
   "rewrites": [
     { "source": "/c/:path*", "destination": "/index.html" },
-    { "source": "/integracao", "destination": "/index.html" }
+    { "source": "/integracao", "destination": "/index.html" },
+    { "source": "/criar", "destination": "/index.html" },
+    { "source": "/publicar", "destination": "/index.html" },
+    { "source": "/emitir", "destination": "/index.html" },
+    { "source": "/prova", "destination": "/index.html" }
   ],
+  "functions": {
+    "api/ipfs.ts": { "maxDuration": 10 }
+  },
   "headers": [
     {
       "source": "/((?!c/).*)",

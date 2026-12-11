@@ -136,6 +136,15 @@ describe('codigo-invalido → 401, sem chamar o Pinata', () => {
     await recusa({ ...pedido(), codigoTurma: '' }, 401, 'codigo-invalido');
     expect(chamadas).toEqual([]);
   });
+
+  // T07-44 (T-12 f): sem CODIGO_TURMA e sem codigoTurma no corpo, "nada" não pode ser igual a "nada".
+  it.each([['ausente', undefined], ['vazio', '']])('CODIGO_TURMA %s e corpo SEM codigoTurma → 401', async (_, valor) => {
+    vi.stubEnv('CODIGO_TURMA', valor);
+    await recusa({ ...pedido(), codigoTurma: undefined }, 401, 'codigo-invalido');
+    await recusa('{}', 401, 'codigo-invalido', true);
+    await recusa('não é json', 401, 'codigo-invalido', true);
+    expect(chamadas).toEqual([]);
+  });
 });
 
 describe('envio-encerrado → 403', () => {
