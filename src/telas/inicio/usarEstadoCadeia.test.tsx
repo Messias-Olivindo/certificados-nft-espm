@@ -33,11 +33,18 @@ it('atualizar traduz conexao/contrato/resultados para a Sessao e ignora form', (
   expect(lerSessao().resultados).toHaveLength(1);
 });
 
-it('cidArte/cidJson viram arte colada e conferida, fundindo com o que já existe', () => {
+it('cidArte/cidJson viram arte colada e NÃO conferida, fundindo com o que já existe', () => {
   gravar({ arte: { cidArte: 'velha', cidJson: 'j0', origem: 'gerada', conferida: false } });
   render(<Pega />);
   props.atualizar({ cidJson: 'j1' });
-  expect(lerSessao().arte).toEqual({ cidArte: 'velha', cidJson: 'j1', origem: 'colada', conferida: true });
+  expect(lerSessao().arte).toEqual({ cidArte: 'velha', cidJson: 'j1', origem: 'colada', conferida: false });
+});
+
+it('B1: atualizar({cidArte, cidJson}) nunca deixa conferida=true, nem sobre uma arte já conferida', () => {
+  gravar({ arte: { cidArte: 'a', cidJson: 'j', origem: 'gerada', conferida: true } });
+  render(<Pega />);
+  props.atualizar({ cidArte: 'b', cidJson: 'k' });
+  expect(lerSessao().arte?.conferida).toBe(false);
 });
 
 it('atualizar tem identidade estável', () => {

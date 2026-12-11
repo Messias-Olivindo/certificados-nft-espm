@@ -19,7 +19,7 @@ function useEstadoCadeia(): PropsTela {
     if ('resultados' in p) q.resultados = p.resultados;
     if ('cidArte' in p || 'cidJson' in p) {
       const a = lerSessao().arte;
-      q.arte = { cidArte: p.cidArte ?? a?.cidArte ?? '', cidJson: p.cidJson ?? a?.cidJson ?? '', origem: 'colada', conferida: true };
+      q.arte = { cidArte: p.cidArte ?? a?.cidArte ?? '', cidJson: p.cidJson ?? a?.cidJson ?? '', origem: 'colada', conferida: false }; // M1-1: CID novo nunca vira "conferido" aqui; quem confere é o módulo Emitir
     }
     gravar(q); // `form` não existe mais na sessão: ignorado
   }, []);
