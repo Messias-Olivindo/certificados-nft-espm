@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
+import { cadeia } from '../cadeia';
 import type { Conexao } from '../contracts/tipos';
 import { gravar, lerSessao } from './armazenamento';
 
@@ -48,7 +49,9 @@ function useCarteiraViva(ativo = true): void {
     if (gravada) {
       void bate(gravada).then((ok) => {
         // corrida: só descarta se a conexão da sessão ainda é a que foi conferida
-        if (vivo && !ok && igual(lerSessao().conexao, gravada)) gravar({ conexao: undefined });
+        if (!vivo || !igual(lerSessao().conexao, gravada)) return;
+        if (ok) cadeia.retomar?.(gravada.conta); // sem isso a cadeia não tem a conta depois de recarregar e "Conecte a MetaMask primeiro." sai com o Conectar escondido
+        else gravar({ conexao: undefined });
       });
     }
 

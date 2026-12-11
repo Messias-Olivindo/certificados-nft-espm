@@ -1,9 +1,15 @@
 import { cleanup, render, screen, waitFor, act } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { criarCadeia, type CadeiaReal } from '../cadeia/cadeia';
+import { REDE } from '../cadeia/rede';
 import type { Conexao, Endereco } from '../contracts/tipos';
 import { gravar, lerSessao, limparSessao } from './armazenamento';
 import { limparCarteiraMudou, usarCarteiraMudou, usarCarteiraViva } from './carteira';
 import { instalarCarteira, removerCarteira } from './carteiraFalsa';
+
+// cadeia REAL (criarCadeia), uma nova por teste: a de produção guarda a conta entre testes
+const h = vi.hoisted(() => ({ cadeia: undefined as unknown as CadeiaReal }));
+vi.mock('../cadeia', () => ({ get cadeia() { return h.cadeia; } }));
 
 const A = '0xAAAA000000000000000000000000000000000001' as Endereco;
 const B = '0xBBBB000000000000000000000000000000000002' as Endereco;
@@ -17,8 +23,8 @@ function Vivo() {
 }
 const esperar = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
-beforeEach(() => { localStorage.clear(); limparSessao(); limparCarteiraMudou(); });
-afterEach(() => { cleanup(); removerCarteira(); });
+beforeEach(() => { localStorage.clear(); limparSessao(); limparCarteiraMudou(); h.cadeia = criarCadeia(REDE); });
+afterEach(() => { cleanup(); removerCarteira(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function sessaoGravada() { gravar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE }); }
 
@@ -167,4 +173,49 @@ it('controle: com conexão gravada, outra conta ainda limpa tudo', async () => {
   expect(lerSessao().contrato).toBeUndefined();
   expect(lerSessao().resultados).toEqual([]);
   expect(screen.getByText('mudou')).toBeTruthy();
+});
+
+// ---------- B-P1: depois de recarregar, a cadeia volta a ter a conta (sem pop-up) ----------
+function simularRpc() {
+  vi.stubGlobal('fetch', vi.fn(async (_u: unknown, init: { body: string }) => {
+    const { id, method } = JSON.parse(init.body) as { id: number; method: string };
+    const result = method === 'eth_gasPrice' ? '0x3b9aca00' : method === 'eth_getBalance' ? '0xde0b6b3a7640000' : null;
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { headers: { 'content-type': 'application/json' } });
+  }));
+}
+
+it('recarregar: reconfirmação ok → a cadeia real passa a ter a conta (estimar funciona), sem eth_requestAccounts', async () => {
+  simularRpc();
+  const c = instalarCarteira({ eth_accounts: [A.toLowerCase()], eth_chainId: '0xaa36a7' });
+  const retomar = vi.spyOn(h.cadeia, 'retomar');
+  await expect(h.cadeia.estimar({ emitir: 1 })).rejects.toThrow('Conecte a MetaMask primeiro.'); // controle: página recém-aberta
+  sessaoGravada();
+  render(<Vivo />);
+  await waitFor(() => expect(retomar).toHaveBeenCalledWith(A));
+  await expect(h.cadeia.estimar({ emitir: 1 })).resolves.toMatchObject({ faltaWei: 0n });
+  expect(c.request.mock.calls.map(([a]) => a.method)).not.toContain('eth_requestAccounts');
+});
+
+it('reconfirmação que NÃO bate: a cadeia não retoma e a conexão cai', async () => {
+  instalarCarteira({ eth_accounts: [B], eth_chainId: '0xaa36a7' });
+  const retomar = vi.spyOn(h.cadeia, 'retomar');
+  sessaoGravada();
+  render(<Vivo />);
+  await waitFor(() => expect(lerSessao().conexao).toBeUndefined());
+  expect(retomar).not.toHaveBeenCalled();
+  await expect(h.cadeia.estimar({ emitir: 1 })).rejects.toThrow('Conecte a MetaMask primeiro.');
+});
+
+it('corrida: a conexão da sessão mudou durante a conferência: não retoma a conta antiga', async () => {
+  const c = instalarCarteira({ eth_accounts: [A], eth_chainId: '0xaa36a7' });
+  const retomar = vi.spyOn(h.cadeia, 'retomar');
+  sessaoGravada();
+  let solta!: () => void;
+  const porta = new Promise<void>((r) => { solta = r; });
+  c.request.mockImplementation(async ({ method }) => { await porta; return method === 'eth_accounts' ? [A] : '0xaa36a7'; });
+  render(<Vivo />);
+  gravar({ conexao: { conta: B, chainId: 11155111, saldoWei: 9n } });
+  solta();
+  await esperar();
+  expect(retomar).not.toHaveBeenCalled();
 });
