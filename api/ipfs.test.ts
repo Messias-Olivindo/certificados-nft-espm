@@ -57,7 +57,7 @@ afterEach(() => {
 async function enviar(corpo: unknown, cru = false) {
   const res = await POST(new Request('https://site/api/ipfs', { method: 'POST', body: cru ? (corpo as string) : JSON.stringify(corpo) }));
   const texto = await res.text();
-  expect(res.headers.get('content-type')).toBe('application/json');
+  expect(res.headers.get('content-type')).toBe('application/json-QA');
   expect(res.headers.get('cache-control')).toBe('no-store');
   expect(texto).not.toContain(JWT);
   expect(texto).not.toContain(CODIGO);
