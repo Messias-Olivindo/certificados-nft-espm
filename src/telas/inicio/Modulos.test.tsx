@@ -1,9 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cadeiaMock } from '../../contracts/mock';
 import * as conferir from '../../metadado/conferirCids';
 import { gravar, lerSessao, limparSessao } from '../../sessao/armazenamento';
+import { limparCarteiraMudou, usarCarteiraViva } from '../../sessao/carteira';
+import { instalarCarteira, removerCarteira } from '../../sessao/carteiraFalsa';
 import { CriarStub } from './CriarStub';
 import { EmitirModulo } from './EmitirModulo';
 import { ProvaModulo } from './ProvaModulo';
@@ -17,8 +19,8 @@ const MEMBRO = '0x51bE0000000000000000000000000000000004aa';
 const CONEXAO = { conta: MEMBRO, chainId: 11155111, saldoWei: 5n } as const;
 const ARTE = { cidArte: CID, cidJson: CID, origem: 'colada', conferida: true } as const;
 
-beforeEach(() => { localStorage.clear(); limparSessao(); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+beforeEach(() => { localStorage.clear(); limparSessao(); limparCarteiraMudou(); });
+afterEach(() => { cleanup(); removerCarteira(); vi.restoreAllMocks(); });
 
 function montar(rota: string) {
   return render(
@@ -220,4 +222,24 @@ it.each(['/emitir', '/prova'])('%s: contrato de outra conta é descartado ao con
   await waitFor(() => expect(lerSessao().contrato).toBeUndefined());
   expect(screen.getByText(/^Conectado: conta /)).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Conectar a carteira' })).toBeTruthy();
+});
+
+function Vivo() { usarCarteiraViva(); return null; }
+// ---------- A-P1 (T08-13): conexão descartada depois da abertura traz o Conectar de volta ----------
+it.each(['/emitir', '/prova'])('%s: aberto conectado, se a conexão cai (MetaMask travada), o botão Conectar MetaMask aparece', (rota) => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  montar(rota);
+  expect(screen.queryByText('Conectar MetaMask')).toBeNull();
+  act(() => gravar({ conexao: undefined }));
+  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
+});
+
+it.each(['/emitir', '/prova'])('%s: troca de conta ao vivo: o aviso "a carteira mudou" e o Conectar aparecem', async (rota) => {
+  const c = instalarCarteira({ eth_accounts: [CONEXAO.conta], eth_chainId: '0xaa36a7' });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  render(<MemoryRouter initialEntries={[rota]}><Vivo /><Routes><Route path={rota} element={rota === '/emitir' ? <EmitirModulo /> : <ProvaModulo />} /></Routes></MemoryRouter>);
+  expect(screen.queryByText('Sua carteira ou rede mudou. Conecte de novo.')).toBeNull();
+  await c.emitir('accountsChanged', [CONTRATO]); // outra conta (a da sessão é MEMBRO)
+  expect(screen.getByText('Sua carteira ou rede mudou. Conecte de novo.')).toBeTruthy();
+  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
 });
