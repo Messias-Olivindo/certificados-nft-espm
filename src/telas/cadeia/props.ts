@@ -1,4 +1,4 @@
-import type { EstadoAssistente } from '../assistente/estado';
+import type { EstadoAssistente } from './estado';
 
 // Mesmo contrato de props do stub do T-00; o T-03 passa estado e atualizar.
 export interface PropsTela {
