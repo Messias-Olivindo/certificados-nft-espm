@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import type { Sessao } from '../../contracts/sessao';
 import { gravar, lerSessao } from '../../sessao/armazenamento';
 import { usarSessao } from '../../sessao/usarSessao';
-import type { EstadoAssistente } from '../assistente/estado';
+import type { EstadoAssistente } from '../cadeia/estado';
 import type { PropsTela } from '../cadeia/props';
 
 // Adaptador: as telas de src/telas/cadeia/ (T-10) ainda falam EstadoAssistente; aqui ele é derivado da Sessao.

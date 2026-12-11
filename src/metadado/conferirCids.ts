@@ -13,7 +13,7 @@ async function abrirJson(cid: string, gateways: string[]): Promise<Achado> {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(g + cid, { signal: ctl.signal });
+      const res = await fetch(g + cid, { signal: ctl.signal, cache: 'no-store' }); // sem cache HTTP: a conferência precisa de uma resposta de agora
       respondeu = true;
       if (!res.ok) continue; // este gateway não achou; tenta o próximo
       if (Number(res.headers.get('content-length') ?? 0) > MAX_JSON) return { estado: 'falhou' };
@@ -45,8 +45,13 @@ function carregarImagem(url: string): Promise<boolean> {
   });
 }
 
+// Cada conferência pede uma URL única: sem isso o navegador devolve a imagem do cache em memória, sem nenhuma requisição,
+// e uma arte que sumiu do gateway apareceria como "abriu". O gateway ignora o parâmetro.
+let contador = 0;
+const urlUnica = (g: string, cid: string) => `${g}${cid}?conferir=${Date.now()}-${contador++}`;
+
 async function abrirArte(cid: string, gateways: string[]): Promise<boolean> {
-  for (const g of gateways) if (await carregarImagem(g + cid)) return true;
+  for (const g of gateways) if (await carregarImagem(urlUnica(g, cid))) return true;
   return false;
 }
 

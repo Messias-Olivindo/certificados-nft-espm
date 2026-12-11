@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cadeiaMock } from '../../contracts/mock';
-import * as conferir from '../../metadado/conferirCids';
+import { simularIpfs } from '../cadeia/ipfsFalso';
 import { gravar, lerSessao, limparSessao } from '../../sessao/armazenamento';
 import { limparCarteiraMudou, usarCarteiraViva } from '../../sessao/carteira';
 import { instalarCarteira, removerCarteira } from '../../sessao/carteiraFalsa';
@@ -19,8 +19,15 @@ const MEMBRO = '0x51bE0000000000000000000000000000000004aa';
 const CONEXAO = { conta: MEMBRO, chainId: 11155111, saldoWei: 5n } as const;
 const ARTE = { cidArte: CID, cidJson: CID, origem: 'colada', conferida: true } as const;
 
-beforeEach(() => { localStorage.clear(); limparSessao(); limparCarteiraMudou(); });
-afterEach(() => { cleanup(); removerCarteira(); vi.restoreAllMocks(); });
+const IMAGE = `ipfs://${CID}`;
+const ipfsOk = () => simularIpfs({ json: 'ok', image: IMAGE, arte: true });
+
+// Nenhum teste fala com a rede de verdade: o padrão é o IPFS fora do ar; cada teste liga o que precisa.
+beforeEach(() => { localStorage.clear(); limparSessao(); limparCarteiraMudou(); simularIpfs({ json: 'rede', arte: false }); });
+afterEach(() => { cleanup(); removerCarteira(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const botaoEmitir = () => screen.getByRole('button', { name: /^Entreg(ar|ando)/ }) as HTMLButtonElement;
+const principais = (c: HTMLElement) => c.querySelectorAll('.botao-principal').length;
 
 function montar(rota: string) {
   return render(
@@ -70,6 +77,7 @@ it('endereço vazio mostra "Cole o endereço do contrato."', () => {
 
 async function checarAtalho(reconhecido: boolean) {
   const espiao = vi.spyOn(cadeiaMock, 'checarContrato').mockResolvedValue({ ok: true, reconhecido });
+  ipfsOk(); // com o IPFS fora do ar a conferência dos códigos também levanta um alerta; aqui o foco é o contrato
   gravar({ conexao: CONEXAO, arte: ARTE });
   montar('/emitir');
   fireEvent.change(screen.getByLabelText(/Endereço do contrato/), { target: { value: CONTRATO } });
@@ -99,37 +107,285 @@ it('atalho com contrato reconhecido: vai direto, sem aviso', async () => {
   expect(screen.queryByText('Continuar mesmo assim')).toBeNull();
 });
 
-// ---------- trava de CIDs no /emitir ----------
-it('sem arte conferida não aparece TelaEmitir; com a caixa marcada aparece "Continuar: emitir certificados" e libera', async () => {
-  vi.spyOn(conferir, 'conferirCids').mockResolvedValue({ json: 'bloqueado', arte: 'bloqueado', imageBate: null, liberaEmissao: false });
+// ---------- trava de CIDs no /emitir (M1-1: Emitir CONFERE SEMPRE) ----------
+const montarEmitir = (arte: typeof ARTE | { cidArte: string; cidJson: string; origem: 'gerada' | 'colada'; conferida: boolean } = ARTE) => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO, arte });
+  const r = montar('/emitir');
+  fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
+  return r;
+};
+
+it('(a) conferida=true na Sessão mas o JSON não abre (404): Emitir desabilitado, com o motivo ao lado, e nada é enviado', async () => {
+  simularIpfs({ json: '404', arte: true });
+  const espiao = vi.spyOn(cadeiaMock, 'emitir');
+  montarEmitir();
+  expect(lerSessao().arte?.conferida).toBe(true);
+  expect(await screen.findByText(/Não deu para confirmar os códigos/)).toBeTruthy();
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(botaoEmitir().getAttribute('aria-describedby')).toBe(screen.getByText(/Não deu para confirmar os códigos/).id);
+  fireEvent.click(botaoEmitir());
+  expect(espiao).not.toHaveBeenCalled();
+});
+
+it('(a2) rede caída (fetch rejeita): também trava', async () => {
+  simularIpfs({ json: 'rede', arte: false });
+  montarEmitir();
+  expect(await screen.findByText(/Seu gateway parece bloqueado/)).toBeTruthy();
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+it('enquanto confere: mostra "Conferindo os códigos no IPFS…" e o botão fica desabilitado', async () => {
+  simularIpfs({ json: 'pendente', arte: true });
+  montarEmitir();
+  expect(screen.getAllByText(/Conferindo os códigos no IPFS/).length).toBeGreaterThan(0);
+  expect(botaoEmitir().disabled).toBe(true);
+  expect((screen.getByRole('button', { name: 'Conferir de novo' }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('(b) conferida=true, JSON e arte abrem e image bate: libera sozinho, sem clique', async () => {
+  ipfsOk();
+  montarEmitir();
+  expect(botaoEmitir().disabled).toBe(true); // antes da resposta
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  expect(screen.getByText(/Tudo certo: JSON e arte abriram e batem/)).toBeTruthy();
+});
+
+it('arte gerada com conferida=false: também confere sozinha ao entrar e libera', async () => {
+  ipfsOk();
+  montarEmitir({ ...ARTE, origem: 'gerada', conferida: false });
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+});
+
+it('(c) o image do JSON não aponta para a arte: trava e avisa', async () => {
+  simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'b'.repeat(52), arte: true });
+  montarEmitir();
+  expect(await screen.findByText(/O JSON aponta para outra arte: cole o par certo ou crie de novo/)).toBeTruthy();
+  expect(botaoEmitir().disabled).toBe(true);
+  // item 4 (B-5): abrir no celular não conserta um JSON de outra arte, então a caixa nem existe
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+it('(d) JSON abre e a arte não: trava; a caixa "abri no celular" libera e desmarcar trava de novo', async () => {
+  simularIpfs({ json: 'ok', image: IMAGE, arte: false });
+  montarEmitir();
+  const caixa = await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ });
+  expect(botaoEmitir().disabled).toBe(true);
+  fireEvent.click(caixa);
+  expect(botaoEmitir().disabled).toBe(false);
+  fireEvent.click(caixa);
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+it('todos os servidores respondem 429: é "falhou" (não "bloqueado") e a tela diz que estão ocupados', async () => {
+  simularIpfs({ json: '429', arte: true });
+  montarEmitir();
+  expect((await screen.findByText(/Os servidores responderam, mas não entregaram o arquivo/)).textContent).toContain('espere um minuto e confira de novo');
+  expect(screen.queryByText(/rede da escola/)).toBeNull();
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+it('"Conferir de novo" repete a conferência e libera quando o IPFS volta', async () => {
+  const f = simularIpfs({ json: '404', arte: true });
+  montarEmitir();
+  await screen.findByText(/Não deu para confirmar os códigos/);
+  const antes = f.buscar.mock.calls.length;
+  ipfsOk();
+  fireEvent.click(screen.getByRole('button', { name: 'Conferir de novo' }));
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  expect(antes).toBeGreaterThan(0);
+});
+
+it('(e) sem arte na Sessão: diz o que falta, com link para /criar e o link discreto "Já tenho os códigos (CID)"', async () => {
   gravar({ conexao: CONEXAO, contrato: CONTRATO });
   montar('/emitir');
-  expect(screen.getByText('Antes de emitir, confira os CIDs da arte e do JSON.')).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: 'Emitir certificados' })).toBeNull();
-  expect(screen.queryByText('Emitir certificados')).toBeNull();
-  expect(screen.queryByRole('button', { name: /Continuar/ })).toBeNull();
+  expect(screen.getByText('Falta a arte do certificado.')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Crie a arte' }).getAttribute('href')).toBe('/criar');
+  expect(screen.getByText(/Falta a arte do certificado: crie a arte/)).toBeTruthy(); // o motivo ao lado do botão
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(screen.queryByLabelText('CID do JSON')).toBeNull();
+  const discreto = screen.getByRole('button', { name: 'Já tenho os códigos (CID)' });
+  expect(discreto.className).toContain('botao-discreto');
+  expect(principais(document.body)).toBe(1); // só o Entregar
+});
+
+it('(e) colar, conferir e liberar grava a arte como colada e segue para a conferência sem repetir o fetch', async () => {
+  const f = ipfsOk();
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  montar('/emitir');
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: CID } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar: emitir certificados' }));
+  expect(lerSessao().arte).toEqual({ cidArte: CID, cidJson: CID, origem: 'colada', conferida: true });
+  expect(await screen.findByText(/Os códigos foram conferidos agora/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  expect(f.buscar).toHaveBeenCalledTimes(1); // a do painel; o módulo não repetiu
+});
+
+it('(e) colou, conferiu com falha e marcou a caixa do celular: continua liberado ao gravar a arte', async () => {
+  simularIpfs({ json: '404', arte: false });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  montar('/emitir');
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
   fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: CID } });
   fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: CID } });
   fireEvent.click(screen.getByText('Conferir CIDs'));
   fireEvent.click(await screen.findByRole('checkbox'));
   fireEvent.click(screen.getByRole('button', { name: 'Continuar: emitir certificados' }));
-  expect(lerSessao().arte).toEqual({ cidArte: CID, cidJson: CID, origem: 'colada', conferida: true });
-  expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
-  expect(screen.queryByText('Antes de emitir, confira os CIDs da arte e do JSON.')).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  // item 5 (B-2): liberado só pela caixa, o aviso não diz que o site conferiu
+  expect(screen.getByText('Você confirmou que abriu no celular; o site não conseguiu conferir.')).toBeTruthy();
+  expect(screen.queryByText(/Os códigos foram conferidos agora/)).toBeNull();
 });
 
-it('arte gerada mas não conferida: a trava continua', () => {
-  gravar({ conexao: CONEXAO, contrato: CONTRATO, arte: { ...ARTE, origem: 'gerada', conferida: false } });
+it('item 4: no painel, par cujo JSON aponta para outra arte: sem caixa e sem "Continuar" (a arte errada não pode ser liberada)', async () => {
+  simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'b'.repeat(52), arte: true });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
   montar('/emitir');
-  expect(screen.getByText('Antes de emitir, confira os CIDs da arte e do JSON.')).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: 'Emitir certificados' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: CID } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  expect(await screen.findByText(/O JSON aponta para outra arte: cole o par certo ou crie de novo/)).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Continuar: emitir certificados' })).toBeNull();
+});
+
+// ---------- T-10 volta 1, item 1: o código do lote só muda pelo painel, que confere ----------
+const CID_NOVO_ARTE = 'bafy' + 'c'.repeat(52);
+const CID_NOVO_JSON = 'bafy' + 'd'.repeat(52);
+const colarNoPainel = (arte: string, json: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: arte } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: json } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+};
+
+it('item 1: trocar o código pelo painel com par que CONFERE libera e emite com o código NOVO', async () => {
+  simularIpfs({ json: 'ok', image: `ipfs://${CID_NOVO_ARTE}`, arte: true });
+  const espiao = vi.spyOn(cadeiaMock, 'emitir');
+  montarEmitir();
+  expect((screen.getByLabelText('CID do JSON deste lote') as HTMLInputElement).readOnly).toBe(true);
+  colarNoPainel(CID_NOVO_ARTE, CID_NOVO_JSON);
+  fireEvent.click(await screen.findByRole('button', { name: 'Continuar: emitir certificados' }));
+  await waitFor(() => expect((screen.getByLabelText('CID do JSON deste lote') as HTMLInputElement).value).toBe(CID_NOVO_JSON));
+  fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  fireEvent.click(botaoEmitir());
+  await waitFor(() => expect(espiao).toHaveBeenCalled());
+  expect(espiao.mock.calls[0][2]).toBe(`ipfs://${CID_NOVO_JSON}`);
+  await screen.findAllByText('emitido ✓'); // espera o envio acabar: a trava de "envio em curso" é global
+});
+
+it('item 1: par que NÃO confere no painel não troca o código: continua travado, sem "Continuar" e sem caixa de confirmar CID', async () => {
+  simularIpfs({ json: '404', arte: true });
+  const espiao = vi.spyOn(cadeiaMock, 'emitir');
+  montarEmitir();
+  await screen.findByText(/Não deu para confirmar os códigos/);
+  simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'e'.repeat(52), arte: true }); // image aponta para outra arte
+  colarNoPainel(CID_NOVO_ARTE, CID_NOVO_JSON);
+  expect((await screen.findAllByText(/aponta para outra arte/)).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button', { name: 'Continuar: emitir certificados' })).toBeNull();
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(lerSessao().arte?.cidJson).toBe(CID);
+  expect(screen.queryByLabelText(/Confirmo que abri esse CID/)).toBeNull();
+  fireEvent.click(botaoEmitir());
+  expect(espiao).not.toHaveBeenCalled();
+});
+
+it('(f) sair e voltar confere de novo: conferida=true gravada pela entrada anterior não vale', async () => {
+  const f = ipfsOk();
+  const r = montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  expect(f.buscar).toHaveBeenCalledTimes(1);
+  r.unmount();
+  simularIpfs({ json: '404', arte: true }); // agora o IPFS falha
+  montarEmitir();
+  await screen.findByText(/Não deu para confirmar os códigos/);
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+it('T10-08: a 2ª entrada com a arte fora do gateway mostra "não abriu" e trava, mesmo com a imagem em cache do navegador', async () => {
+  const cache = new Set<string>(); // o cache de imagens do navegador sobrevive à troca de tela
+  simularIpfs({ json: 'ok', image: IMAGE, arte: true }, cache);
+  const r = montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  r.unmount();
+  simularIpfs({ json: 'ok', image: IMAGE, arte: false }, cache); // a arte sumiu do gateway (404)
+  montarEmitir();
+  expect(await screen.findByText(/Arte:/)).toBeTruthy();
+  await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ });
+  expect(screen.getByText(/Arte:.*não abriu/)).toBeTruthy();
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+// ---------- T-10 volta 1, item 3: corrida entre pares (o resultado de A não vale para B) ----------
+const ARTE_B = { cidArte: 'bafy' + 'f'.repeat(52), cidJson: 'bafy' + 'g'.repeat(52), origem: 'colada', conferida: false } as const;
+
+it('item 3: A conferiu e liberou; a Sessão troca para B e o gateway demora: volta a "Conferindo…" e o botão trava', async () => {
+  ipfsOk();
+  montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  simularIpfs({ json: 'pendente', arte: true }); // B nunca responde
+  act(() => gravar({ arte: ARTE_B }));
+  expect(botaoEmitir().disabled).toBe(true);
+  expect(screen.getAllByText('Conferindo os códigos no IPFS…').length).toBeGreaterThan(0);
+  expect(botaoEmitir().getAttribute('aria-describedby')).toBe(screen.getAllByText('Conferindo os códigos no IPFS…').find((e) => e.id)!.id);
+});
+
+it('item 3: caixa "abri no celular" marcada para A; a Sessão troca para B (também sem arte): a caixa volta desmarcada e o botão trava', async () => {
+  simularIpfs({ json: 'ok', image: IMAGE, arte: false });
+  montarEmitir();
+  const caixaA = await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ });
+  fireEvent.click(caixaA);
+  expect(botaoEmitir().disabled).toBe(false);
+  simularIpfs({ json: 'ok', image: `ipfs://${ARTE_B.cidArte}`, arte: false });
+  act(() => gravar({ arte: ARTE_B }));
+  const caixaB = (await screen.findByRole('checkbox', { name: /Abri o JSON e a arte no celular e funcionou/ })) as HTMLInputElement;
+  await waitFor(() => expect(screen.getByText(/Arte:.*não abriu/)).toBeTruthy());
+  expect(caixaB.checked).toBe(false);
+  expect(botaoEmitir().disabled).toBe(true);
+});
+
+it('(f2) voltar com o IPFS bom também chama o fetch outra vez', async () => {
+  const f = ipfsOk();
+  const r = montarEmitir();
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  r.unmount();
+  montarEmitir();
+  await waitFor(() => expect(f.buscar).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+});
+
+it('a trava vale para todo o /emitir: com a conferência falhando o botão "Tentar de novo" também fica travado', async () => {
+  simularIpfs({ json: '404', arte: true });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE, resultados: [{ membro: MEMBRO as never, status: 'falhou', erro: 'recusado' }] });
+  montar('/emitir');
+  await screen.findByText(/Não deu para confirmar os códigos/);
+  expect((screen.getByRole('button', { name: /Tentar de novo só os que falharam/ }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it('1 botão principal em cada estado do /emitir (Entregar; o painel dos códigos e "Conferir de novo" são secundários)', async () => {
+  ipfsOk();
+  const r = montarEmitir();
+  expect(principais(r.container)).toBe(1);
+  await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  expect(principais(r.container)).toBe(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  expect(principais(r.container)).toBe(1);
+  expect(botaoEmitir().className).toContain('botao-principal');
 });
 
 // ---------- emitir → prova ----------
 const botaoProva = 'Ver a prova e o kit';
-function emitirModulos() {
+async function emitirModulos() {
+  ipfsOk();
   gravar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE });
   montar('/emitir');
+  await screen.findByText(/Tudo certo: JSON e arte abriram e batem/);
 }
 const naProva = async () => {
   await screen.findByText('Abrir no Remix');
@@ -137,9 +393,9 @@ const naProva = async () => {
 };
 
 it('depois de emitir, o botão leva à prova e kit', async () => {
-  emitirModulos();
+  await emitirModulos();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
-  fireEvent.click(screen.getByRole('button', { name: /Emitir 1 certificado/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Entregar a 1 membro/ }));
   await waitFor(() => expect(lerSessao().resultados[0]?.status).toBe('emitido'));
   expect((await screen.findAllByText('emitido ✓')).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByText(botaoProva));
@@ -147,7 +403,7 @@ it('depois de emitir, o botão leva à prova e kit', async () => {
 });
 
 it('contrato guardado, sem resultados (retomada): o botão leva à prova', async () => {
-  emitirModulos();
+  await emitirModulos();
   expect(await screen.findByRole('heading', { name: 'Emitir certificados' })).toBeTruthy();
   fireEvent.click(screen.getByText(botaoProva));
   await naProva();
@@ -155,9 +411,9 @@ it('contrato guardado, sem resultados (retomada): o botão leva à prova', async
 
 it('só falhou: o botão aparece e leva à prova', async () => {
   vi.spyOn(cadeiaMock, 'emitir').mockResolvedValue([{ membro: MEMBRO as never, status: 'falhou', erro: 'recusado' }]);
-  emitirModulos();
+  await emitirModulos();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
-  fireEvent.click(screen.getByRole('button', { name: /Emitir 1 certificado/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Entregar a 1 membro/ }));
   await screen.findByText(/recusado/);
   fireEvent.click(screen.getByText(botaoProva));
   await naProva();
@@ -173,7 +429,7 @@ it('/publicar sem carteira mostra Conectar e nada de publicar; conectado mostra 
   expect(await screen.findByRole('heading', { name: 'Publicar o contrato', level: 2 })).toBeTruthy();
   expect(screen.getByText('Já tenho contrato')).toBeTruthy();
   expect(screen.queryByText('Continuar: entregar aos membros')).toBeNull();
-  fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar meu contrato' }));
   const link = await screen.findByRole('link', { name: 'Continuar: entregar aos membros' });
   expect(link.getAttribute('href')).toBe('/emitir');
   expect(lerSessao().contrato).toBe(CONTRATO);
@@ -260,4 +516,41 @@ it('/publicar com contrato guardado e conectado: só o "Continuar: entregar aos 
   const principais = container.querySelectorAll('.botao-principal');
   expect(principais).toHaveLength(1);
   expect(principais[0]?.textContent).toBe('Continuar: entregar aos membros');
+});
+
+// ---------- T-10 item 7: 1 botão principal por estado ----------
+it('/publicar: 1 botão principal em cada estado (conectar → publicar → continuar → publicar outro)', async () => {
+  const r = montar('/publicar');
+  expect(principais(r.container)).toBe(1); // Conectar MetaMask
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar meu contrato' }));
+  const continuar = await screen.findByRole('link', { name: 'Continuar: entregar aos membros' });
+  expect(principais(r.container)).toBe(1); // o link; "Publicar outro contrato" é secundário
+  expect(continuar.className).toContain('botao-principal');
+  fireEvent.click(screen.getByRole('button', { name: 'Publicar outro contrato' }));
+  expect(principais(r.container)).toBe(1); // continua só o link; "Publicar meu contrato" do 2º é secundário
+  expect(screen.getByRole('button', { name: 'Publicar meu contrato' }).className).not.toContain('botao-principal');
+});
+
+it('/publicar com carteira e sem contrato: o principal é "Publicar meu contrato"', async () => {
+  gravar({ conexao: CONEXAO });
+  const r = montar('/publicar');
+  expect(await screen.findByRole('button', { name: 'Publicar meu contrato' })).toBeTruthy();
+  expect(principais(r.container)).toBe(1);
+});
+
+it('/prova com certificados: o único principal é "Copiar o kit de entrega"', async () => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  const r = montar('/prova');
+  const copiar = await screen.findByRole('button', { name: 'Copiar o kit de entrega' });
+  expect(copiar.className).toContain('botao-principal');
+  expect(principais(r.container)).toBe(1);
+});
+
+it('/prova: cada token tem link para /c/<contrato>/<id> e há link para /integracao com o contrato na URL', async () => {
+  gravar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE });
+  montar('/prova');
+  const publicas = await screen.findAllByRole('link', { name: 'Página pública' });
+  expect(publicas.map((a) => a.getAttribute('href'))).toEqual([`/c/${CONTRATO}/0`, `/c/${CONTRATO}/1`]);
+  expect(screen.getByRole('link', { name: 'Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${CONTRATO}&cid=${CID}`);
 });

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Kit } from '../contracts/tipos';
+import { Botao } from '../ui/Botao';
 import { formatarKit } from './formatarKit';
 
 export function KitEntrega({ kit }: { kit: Kit }) {
@@ -21,9 +22,11 @@ export function KitEntrega({ kit }: { kit: Kit }) {
   return (
     <div>
       <h3>Kit de entrega</h3>
-      <textarea ref={area} readOnly value={texto} rows={20} style={{ width: '100%', fontFamily: 'monospace' }} onFocus={(e) => e.target.select()} />
-      <button type="button" onClick={() => void copiar()}>Copiar</button>
-      {copiado && <span role="status"> copiado!</span>}
+      <textarea ref={area} aria-label="Kit de entrega, texto para copiar" readOnly value={texto} rows={20} style={{ width: '100%', fontFamily: 'monospace' }} onFocus={(e) => e.target.select()} />
+      <p>
+        <Botao variante="principal" onClick={() => void copiar()}>Copiar o kit de entrega</Botao>
+        {copiado && <span role="status"> copiado!</span>}
+      </p>
     </div>
   );
 }
