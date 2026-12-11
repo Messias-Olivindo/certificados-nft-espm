@@ -13,7 +13,7 @@ interface Props {
 export function Modulo({ titulo, faz, precisa, children }: Props) {
   return (
     <main className="ui-pagina">
-      <p><Link to="/">← Início</Link></p>
+      <p><Link className="ui-voltar" to="/">← Início</Link></p>
       <h1>{titulo}</h1>
       <p><strong>O que faz:</strong> {faz}</p>
       <p><strong>O que precisa:</strong> {precisa}</p>

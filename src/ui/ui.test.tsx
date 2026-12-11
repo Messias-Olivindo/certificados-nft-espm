@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -112,4 +114,17 @@ it('Modulo: link ← Início, título, o que faz/precisa, aviso fixo, conteúdo 
   expect(screen.getByRole('note').innerHTML).toBe('Este site <strong>nunca</strong> pede sua frase de recuperação.');
   expect(screen.getByText('conteúdo')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+});
+
+// T08-22: o jsdom não calcula layout; o que dá para travar é a regra no CSS e a classe no componente.
+// A medida real (375 px) saiu de um Chromium sem janela, fora da suíte.
+it('alvos de toque: "o que é isso?" e "← Início" têm min-height: 44px no CSS e a classe no componente', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
+  const regra = (seletor: string) => css.split('\n').find((l) => l.startsWith(`${seletor} {`)) ?? '';
+  expect(regra('.ui-ajuda summary')).toMatch(/min-height:\s*44px/);
+  expect(regra('.ui-ajuda summary')).toMatch(/display:\s*inline-flex/);
+  expect(regra('.ui-voltar')).toMatch(/min-height:\s*44px/);
+  expect(regra('.ui-voltar')).toMatch(/min-width:\s*44px/);
+  render(<MemoryRouter><Modulo titulo="T" faz="f" precisa="p" /></MemoryRouter>);
+  expect(screen.getByRole('link', { name: '← Início' }).className).toBe('ui-voltar');
 });
