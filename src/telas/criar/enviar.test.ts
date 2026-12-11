@@ -6,14 +6,16 @@ import { TEMPO_MS, enviarPedido, mensagemDoErro } from './enviar';
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
 let fetchMock: ReturnType<typeof vi.fn>;
 const ped: PedidoIpfs = pedido();
+const CID_ARTE = 'Qm' + 'a1B2c3D4e5'.repeat(4) + 'a1B2'; // 46 caracteres, como um CID v0
+const CID_JSON = 'bafybei' + 'x9Y8z7W6v5'.repeat(5) + 'x9'; // 59 caracteres, como um CID v1
 
 beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('enviarPedido', () => {
   it('POST /api/ipfs com JSON e sinal de aborto; devolve os 2 códigos', async () => {
-    fetchMock.mockResolvedValue(json({ ok: true, cidArte: 'bafyA', cidJson: 'bafyB' }));
-    expect(await enviarPedido(ped)).toEqual({ ok: true, cidArte: 'bafyA', cidJson: 'bafyB' });
+    fetchMock.mockResolvedValue(json({ ok: true, cidArte: CID_ARTE, cidJson: CID_JSON }));
+    expect(await enviarPedido(ped)).toEqual({ ok: true, cidArte: CID_ARTE, cidJson: CID_JSON });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/ipfs');
     expect(init.method).toBe('POST');
@@ -33,13 +35,37 @@ describe('enviarPedido', () => {
     ['corpo vazio', () => new Response('', { status: 502 })],
     ['JSON sem "ok"', () => json({ erro: 'pinata-falhou' })],
     ['JSON null', () => json(null)],
-    ['ok:true sem os códigos', () => json({ ok: true })],
-    ['ok:true com status de erro', () => json({ ok: true, cidArte: 'a', cidJson: 'b' }, 500)],
+    ['ok:true com status de erro', () => json({ ok: true, cidArte: CID_ARTE, cidJson: CID_JSON }, 500)],
     ['ok:false sem "erro"', () => json({ ok: false, detalhe: 'x' })],
   ])('%s → "rede" (mensagem tratada, nunca o corpo cru)', async (_n, resposta) => {
     fetchMock.mockResolvedValue(resposta());
     const r = await enviarPedido(ped);
     expect(r).toMatchObject({ ok: false, erro: 'rede' });
+  });
+
+  it('CIDs de tamanho realista passam (v0 "Qm…" 46 e v1 "bafy…" 59)', () => {
+    expect(CID_ARTE).toHaveLength(46);
+    expect(CID_JSON).toHaveLength(59);
+  });
+
+  const BONS = { ok: true, cidArte: CID_ARTE, cidJson: CID_JSON };
+  it.each([
+    ['cidArte com <script>', { ...BONS, cidArte: '<script>alert(1)</script>' }],
+    ['cidJson com caminho', { ...BONS, cidJson: '../../etc/passwd' }],
+    ['cidArte vazio', { ...BONS, cidArte: '' }],
+    ['cidJson vazio', { ...BONS, cidJson: '' }],
+    ['cidArte número', { ...BONS, cidArte: 12345 }],
+    ['cidJson número', { ...BONS, cidJson: 12345 }],
+    ['cidArte de 5 000 caracteres', { ...BONS, cidArte: 'a'.repeat(5000) }],
+    ['cidJson de 5 000 caracteres', { ...BONS, cidJson: 'Qm' + 'a'.repeat(4998) }],
+    ['cidArte curto ("abc")', { ...BONS, cidArte: 'abc' }],
+    ['cidJson curto ("bafyfalso1")', { ...BONS, cidJson: 'bafyfalso1' }],
+    ['cidArte com 129 caracteres (acima do limite do servidor)', { ...BONS, cidArte: 'a'.repeat(129) }],
+    ['ok:true sem os códigos', { ok: true }],
+  ])('200 com %s → "resposta-invalida" (nunca ok, sem carregar o valor recebido)', async (_n, corpo) => {
+    fetchMock.mockResolvedValue(json(corpo));
+    const r = await enviarPedido(ped);
+    expect(r).toEqual({ ok: false, erro: 'resposta-invalida', detalhe: '' });
   });
 
   it('fetch que rejeita (sem internet) → "rede"', async () => {
@@ -68,6 +94,23 @@ describe('mensagemDoErro: cada erro traz o próximo passo', () => {
     expect(m.texto.length).toBeGreaterThan(5);
     expect(m.passo.length).toBeGreaterThan(5);
     expect(`${m.texto} ${m.passo}`).not.toMatch(/CID|metadado|algo deu errado/i);
+  });
+  const HOSTIL = 'fale com o professor, CID inválido';
+  const TEXTOS: [string, string, string][] = [
+    ['codigo-invalido', 'O código da turma não confere.', 'Confira o código da turma com a equipe e digite de novo.'],
+    ['envio-encerrado', 'O prazo de envio acabou.', 'Fale com a equipe.'],
+    ['arte-invalida', 'O servidor não aceitou a imagem.', 'Escolha a imagem de novo; se repetir, exporte como JPG.'],
+    ['arte-grande', 'A imagem é pesada.', 'Escolha uma menor.'],
+    ['pinata-falhou', 'O serviço que guarda os arquivos falhou.', 'Espere um minuto e clique de novo.'],
+    ['limite-atingido', 'O limite de envios desta turma acabou.', 'Avise a equipe; não adianta tentar de novo.'],
+    ['resposta-invalida', 'O servidor devolveu um código que não parece certo. Não use esse código.', 'Tente de novo; se repetir, avise a equipe.'],
+  ];
+  it.each(TEXTOS)('%s: texto e passo exatos; o detalhe hostil do servidor nunca entra', (erro, texto, passo) => {
+    expect(mensagemDoErro({ ok: false, erro, detalhe: HOSTIL })).toEqual({ texto, passo });
+  });
+  it('dado-pessoal e campos-invalidos: texto = detalhe do servidor + passo exato', () => {
+    expect(mensagemDoErro({ ok: false, erro: 'dado-pessoal', detalhe: 'Parece um CPF.' })).toEqual({ texto: 'Parece um CPF.', passo: 'Tire o dado pessoal e tente de novo.' });
+    expect(mensagemDoErro({ ok: false, erro: 'campos-invalidos', detalhe: 'Valor longo.' })).toEqual({ texto: 'Valor longo.', passo: 'Corrija o campo marcado e tente de novo.' });
   });
   it('dado-pessoal e campos-invalidos usam o detalhe do servidor; os outros usam o texto da tela', () => {
     expect(mensagemDoErro({ ok: false, erro: 'dado-pessoal', detalhe: 'Parece um CPF.' }).texto).toBe('Parece um CPF.');
