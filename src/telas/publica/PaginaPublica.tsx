@@ -12,20 +12,30 @@ import './publica.css';
 
 type Estado<T> = { s: 'carregando' } | { s: 'erro'; motivo: string } | { s: 'ok'; v: T };
 
-async function copiar(t: string) {
-  try { await navigator.clipboard.writeText(t); return; } catch { /* cai no fallback */ }
+// true só se uma das duas vias copiou de verdade (execCommand devolve false quando falha)
+async function copiar(t: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* cai no fallback */ }
   const a = document.createElement('textarea');
   a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
   document.body.appendChild(a); a.select();
-  try { document.execCommand('copy'); } finally { a.remove(); }
+  try { return document.execCommand('copy'); } catch { return false; } finally { a.remove(); }
 }
 
 function BotaoCopiar({ texto, rotulo }: { texto: string; rotulo: string }) {
-  const [feito, setFeito] = useState(false);
+  const [estado, setEstado] = useState<'inicial' | 'feito' | 'falhou'>('inicial');
   return (
-    <Botao onClick={() => { void copiar(texto).then(() => setFeito(true)); }}>
-      {feito ? 'copiado!' : rotulo}
-    </Botao>
+    <>
+      <Botao onClick={() => { void copiar(texto).then(ok => setEstado(ok ? 'feito' : 'falhou')); }}>
+        {estado === 'feito' ? 'copiado!' : rotulo}
+      </Botao>
+      {estado === 'falhou' && (
+        <div className="copia-falhou">
+          <Aviso tipo="erro">Não consegui copiar. Selecione o texto abaixo e use Ctrl+C (no celular, segure o dedo sobre o texto).</Aviso>
+          <textarea readOnly rows={3} value={texto} aria-label={`Texto para copiar: ${rotulo}`} autoFocus
+            ref={e => e?.select()} onFocus={e => e.currentTarget.select()} />
+        </div>
+      )}
+    </>
   );
 }
 

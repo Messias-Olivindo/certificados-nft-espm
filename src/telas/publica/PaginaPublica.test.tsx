@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import { PaginaPublica } from './PaginaPublica';
+import { trechoIframe, urlCanonica } from './derivar';
 
 vi.mock('../../cadeia', async () => ({ cadeia: (await import('../../contracts/mock')).cadeiaMock }));
 
@@ -138,4 +139,55 @@ it('embed: título, arte e selo, sem QR, botões, descrição nem atributos; don
   expect(container.querySelector('img.qr, button, dl')).toBeNull();
   expect(screen.queryByText('DESCRICAO')).toBeNull();
   expect(container.querySelector('main.pagina.embed')).toBeTruthy();
+});
+
+// ---- T-11 volta 1: cópia que falha não pode dizer "copiado!" ----
+async function abrirCompartilhar() {
+  meta({ name: 'N' });
+  const r = abrir(`/c/${C}/1`);
+  await screen.findByAltText(/QR/i);
+  return r;
+}
+const clip = (w: () => Promise<void>) => Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(w) }, configurable: true });
+const TRECHO = trechoIframe(C, '1');
+
+it('cópia falha (clipboard rejeita e execCommand false): sem "copiado!", aviso e textarea com o trecho', async () => {
+  clip(() => Promise.reject(new Error('negado')));
+  document.execCommand = vi.fn().mockReturnValue(false);
+  await abrirCompartilhar();
+  fireEvent.click(screen.getByText('Copiar trecho'));
+  const ta = await screen.findByLabelText('Texto para copiar: Copiar trecho') as HTMLTextAreaElement;
+  expect(screen.queryByText('copiado!')).toBeNull();
+  expect(screen.getByText(/Não consegui copiar\. Selecione o texto abaixo/)).toBeTruthy();
+  expect(ta.value).toBe(TRECHO);
+  expect(ta.value).toContain('?embed=1');
+  expect(ta.readOnly).toBe(true);
+  expect(document.activeElement).toBe(ta);
+});
+it('cópia falha com execCommand lançando: mesmo aviso, no link também', async () => {
+  clip(() => Promise.reject(new Error('negado')));
+  document.execCommand = vi.fn(() => { throw new Error('x'); });
+  await abrirCompartilhar();
+  fireEvent.click(screen.getByText('Copiar link'));
+  const ta = await screen.findByLabelText('Texto para copiar: Copiar link') as HTMLTextAreaElement;
+  expect(ta.value).toBe(urlCanonica(C, '1'));
+  expect(screen.queryByText('copiado!')).toBeNull();
+});
+it('execCommand true: "copiado!" e sem aviso; tentar de novo e funcionar tira o aviso', async () => {
+  clip(() => Promise.reject(new Error('negado')));
+  document.execCommand = vi.fn().mockReturnValue(true);
+  await abrirCompartilhar();
+  fireEvent.click(screen.getByText('Copiar trecho'));
+  await screen.findByText('copiado!');
+  expect(screen.queryByText(/Não consegui copiar/)).toBeNull();
+  cleanup();
+  document.execCommand = vi.fn().mockReturnValue(false);
+  await abrirCompartilhar();
+  fireEvent.click(screen.getByText('Copiar trecho'));
+  await screen.findByLabelText('Texto para copiar: Copiar trecho');
+  document.execCommand = vi.fn().mockReturnValue(true);
+  fireEvent.click(screen.getByText('Copiar trecho'));
+  await screen.findByText('copiado!');
+  expect(screen.queryByLabelText('Texto para copiar: Copiar trecho')).toBeNull();
+  expect(screen.queryByText(/Não consegui copiar/)).toBeNull();
 });

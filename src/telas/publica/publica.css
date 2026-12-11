@@ -20,3 +20,5 @@
 .pagina .selo.verde { color: var(--ok); border-color: var(--ok); font-weight: 600; }
 .pagina .selo.amarelo { color: var(--texto); border-color: var(--erro); }
 .pagina .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.pagina .copia-falhou { flex-basis: 100%; min-width: 0; }
+.pagina .copia-falhou textarea { display: block; width: 100%; font: inherit; font-family: monospace; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; }
