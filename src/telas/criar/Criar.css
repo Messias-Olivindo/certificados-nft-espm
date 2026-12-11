@@ -1,0 +1,33 @@
+/* Módulo Criar. Paleta e variáveis vêm de src/ui/ui.css. */
+.criar-grade { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); margin-bottom: 16px; }
+@media (min-width: 700px) {
+  .criar-grade { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .criar-previa { position: sticky; top: 8px; }
+}
+.criar-esq, .criar-dir { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.criar-opcoes { border: 0; padding: 0; margin: 0 0 .5rem; }
+.criar-opcoes legend { font-weight: 600; padding: 0; }
+.criar-opcao { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; }
+.criar-nota { margin: .25rem 0; color: var(--azul); font-size: 1rem; }
+
+/* Prévia: 1600:1131, largura fluida; as alças ficam por cima da imagem */
+.criar-previa-caixa { position: relative; width: 100%; aspect-ratio: 1600 / 1131; background: #fff; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; touch-action: none; }
+.criar-previa-img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.criar-previa .criar-alca { position: absolute; transform: translate(-50%, -50%); width: 44px; min-height: 44px; height: 44px; padding: 0; border-radius: 50%; border: 2px dashed var(--destaque); background: rgba(26, 95, 208, .12); color: var(--destaque); touch-action: none; cursor: grab; }
+.criar-previa .criar-alca-ativa { background: rgba(26, 95, 208, .3); border-style: solid; z-index: 2; }
+.criar-previa .criar-alca:active { cursor: grabbing; }
+
+/* Lista de campos */
+.criar-campos { list-style: none; margin: 0 0 .75rem; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.criar-campo { border: 1px solid var(--borda); border-radius: 8px; padding: .5rem .75rem; background: #fff; }
+.criar-campo-ativo { border-color: var(--destaque); box-shadow: 0 0 0 2px var(--destaque); }
+.criar-campo-erro { border-color: var(--erro); }
+.criar-campo-atencao { border-left: 6px solid var(--azul); }
+.criar-campo-motivo { margin: .25rem 0 0; color: var(--erro); font-weight: 600; }
+.criar-campo-linha { display: flex; flex-wrap: wrap; gap: 12px; margin: .5rem 0; align-items: end; }
+.criar-campo-linha label { display: flex; flex-direction: column; gap: .25rem; }
+.criar-fixo { padding: .5rem .75rem; border: 1px dashed var(--azul); border-radius: 8px; font-weight: 600; }
+input[aria-invalid='true'] { border-color: var(--erro); border-width: 2px; }
+.criar-motivo { margin: .5rem 0; font-weight: 600; color: var(--erro); }
+.criar-codigo { display: grid; gap: .25rem; margin: .75rem 0; }
+.criar-codigo-valor { user-select: all; background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: .5rem; overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { usarCarteiraViva } from './sessao/carteira';
-import { CriarStub } from './telas/inicio/CriarStub';
+import { Criar } from './telas/criar/Criar';
 import { EmitirModulo } from './telas/inicio/EmitirModulo';
 import { Inicio } from './telas/inicio/Inicio';
 import { NaoEncontrada } from './telas/inicio/NaoEncontrada';
@@ -15,7 +15,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<Inicio />} />
-      <Route path="/criar" element={<CriarStub />} />
+      <Route path="/criar" element={<Criar />} />
       <Route path="/publicar" element={<PublicarModulo />} />
       <Route path="/emitir" element={<EmitirModulo />} />
       <Route path="/prova" element={<ProvaModulo />} />
