@@ -1,0 +1,104 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { gravar, lerSessao, limparSessao } from '../sessao/armazenamento';
+import { AjudaTermo } from './AjudaTermo';
+import { Aviso } from './Aviso';
+import { Botao } from './Botao';
+import { Campo } from './Campo';
+import { Card } from './Card';
+import { Modulo } from './Modulo';
+import { PainelSessao } from './PainelSessao';
+
+vi.mock('../cadeia', async () => ({ cadeia: (await import('../contracts/mock')).cadeiaMock }));
+
+const CONTA = '0xAAAA000000000000000000000000000000000001';
+const CONTRATO = '0x7a3F000000000000000000000000000000009c21';
+beforeEach(() => { localStorage.clear(); limparSessao(); });
+afterEach(cleanup);
+
+it('Botao: secundário e type="button" por padrão; principal muda a classe; repassa props', () => {
+  const clique = vi.fn();
+  render(<><Botao onClick={clique}>a</Botao><Botao variante="principal" disabled>b</Botao><Botao type="submit">c</Botao></>);
+  const [a, b, c] = screen.getAllByRole('button') as HTMLButtonElement[];
+  expect(a.type).toBe('button');
+  expect(a.className).not.toContain('botao-principal');
+  expect(b.className).toContain('botao-principal');
+  expect(b.disabled).toBe(true);
+  expect(c.type).toBe('submit');
+  fireEvent.click(a);
+  expect(clique).toHaveBeenCalledTimes(1);
+});
+
+it('Card: título como cabeçalho e região nomeada', () => {
+  render(<Card titulo="Meu card"><p>dentro</p></Card>);
+  expect(screen.getByRole('region', { name: 'Meu card' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Meu card' })).toBeTruthy();
+  expect(screen.getByText('dentro')).toBeTruthy();
+});
+
+it('Campo: rótulo ligado, ajuda e erro descrevem o campo, erro marca aria-invalid', () => {
+  const { rerender } = render(<Campo rotulo="Nome" ajuda="Cole aqui." />);
+  const campo = screen.getByLabelText('Nome');
+  expect(campo.getAttribute('aria-invalid')).toBeNull();
+  expect(campo.getAttribute('aria-describedby')).toBe(screen.getByText('Cole aqui.').id);
+  rerender(<Campo rotulo="Nome" ajuda="Cole aqui." erro="Está errado." />);
+  expect(screen.getByLabelText('Nome').getAttribute('aria-invalid')).toBe('true');
+  expect(screen.getByLabelText('Nome').getAttribute('aria-describedby')).toContain(screen.getByText('Está errado.').id);
+});
+
+it('Aviso: erro é alert, info e ok são status; próximo passo em linha própria', () => {
+  render(<><Aviso tipo="erro">falhou</Aviso><Aviso tipo="info">fyi</Aviso><Aviso tipo="ok" proximoPasso="siga">feito</Aviso></>);
+  expect(screen.getByRole('alert').textContent).toBe('falhou');
+  const [info, ok] = screen.getAllByRole('status');
+  expect(info.textContent).toBe('fyi');
+  expect(ok.textContent).toBe('feitoPróximo passo: siga');
+  expect(screen.getByText('Próximo passo: siga').tagName).toBe('P');
+});
+
+it.each([['cid', 'IPFS'], ['contrato', 'Sepolia'], ['sepolia', 'testes'], ['metamask', 'carteira']] as const)(
+  'AjudaTermo %s: abre e fecha o texto', (termo, trecho) => {
+    render(<AjudaTermo termo={termo} />);
+    const detalhes = document.querySelector('details')!;
+    expect(detalhes.open).toBe(false);
+    fireEvent.click(screen.getByText('o que é isso?'));
+    expect(detalhes.open).toBe(true);
+    expect(screen.getByText(new RegExp(trecho))).toBeTruthy();
+    fireEvent.click(screen.getByText('o que é isso?'));
+    expect(detalhes.open).toBe(false);
+  },
+);
+
+it('PainelSessao: vazio, depois com carteira, contrato (link do explorador) e arte', () => {
+  render(<PainelSessao />);
+  expect(screen.getByText('— não conectada')).toBeTruthy();
+  expect(screen.getByText('— ainda não publicado')).toBeTruthy();
+  expect(screen.getByText('—')).toBeTruthy();
+  cleanup();
+  gravar({ conexao: { conta: CONTA, chainId: 11155111, saldoWei: 1n }, contrato: CONTRATO, arte: { cidArte: 'a', cidJson: 'j', origem: 'gerada', conferida: false } });
+  render(<PainelSessao />);
+  expect(screen.getByText('0xAAAA…0001')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '0x7a3F…9c21' }).getAttribute('href')).toBe(`https://sepolia.etherscan.io/address/${CONTRATO}`);
+  expect(screen.getByText('✓')).toBeTruthy();
+});
+
+it('PainelSessao: "Limpar a sessão deste computador" apaga a chave e diz que limpou', () => {
+  gravar({ contrato: CONTRATO });
+  render(<PainelSessao />);
+  fireEvent.click(screen.getByText('Limpar a sessão deste computador'));
+  expect(localStorage.getItem('espm.sessao.v1')).toBeNull();
+  expect(lerSessao()).toEqual({ resultados: [] });
+  expect(screen.getByRole('status').textContent).toBe('Sessão limpa neste computador.');
+  expect(screen.getByText('— ainda não publicado')).toBeTruthy();
+});
+
+it('Modulo: link ← Início, título, o que faz/precisa, aviso fixo, conteúdo e sessão', () => {
+  render(<MemoryRouter><Modulo titulo="Tal módulo" faz="Faz isto." precisa="Precisa disso."><p>conteúdo</p></Modulo></MemoryRouter>);
+  expect(screen.getByRole('link', { name: '← Início' }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tal módulo');
+  expect(screen.getByText(/Faz isto\./)).toBeTruthy();
+  expect(screen.getByText(/Precisa disso\./)).toBeTruthy();
+  expect(screen.getByRole('note').innerHTML).toBe('Este site <strong>nunca</strong> pede sua frase de recuperação.');
+  expect(screen.getByText('conteúdo')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+});

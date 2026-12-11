@@ -1,0 +1,108 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Sessao } from '../../contracts/sessao';
+import { gravar, limparSessao } from '../../sessao/armazenamento';
+import { Inicio } from './Inicio';
+
+vi.mock('../../cadeia', async () => ({ cadeia: (await import('../../contracts/mock')).cadeiaMock }));
+
+const A = '0xAAAA000000000000000000000000000000000001';
+const CONTRATO = '0x7a3F000000000000000000000000000000009c21';
+const CONEXAO = { conta: A, chainId: 11155111, saldoWei: 1n } as const;
+const ARTE = { cidArte: 'bafyARTE', cidJson: 'bafyJSON', origem: 'gerada', conferida: true } as const;
+const NOMES = ['Criar o certificado', 'Publicar o contrato', 'Entregar aos membros', 'Prova e kit', 'Mostrar no seu site'];
+
+beforeEach(() => { localStorage.clear(); limparSessao(); });
+afterEach(cleanup);
+
+function Local() { const l = useLocation(); return <p data-testid="local">{l.pathname + l.search}</p>; }
+function montar(s: Partial<Sessao> = {}) {
+  gravar(s);
+  render(
+    <MemoryRouter>
+      <Routes><Route path="/" element={<Inicio />} /><Route path="*" element={<Local />} /></Routes>
+    </MemoryRouter>,
+  );
+}
+const estadoDe = (nome: string) => within(screen.getByRole('region', { name: nome })).getByText(/Feito|Falta:/).textContent;
+
+it('título, aviso fixo e os 5 cards com o que faz e o que precisa', () => {
+  montar();
+  expect(screen.getByRole('note').textContent).toBe('Este site nunca pede sua frase de recuperação.');
+  for (const n of NOMES) {
+    const card = within(screen.getByRole('region', { name: n }));
+    expect(card.getByText(/Precisa:/)).toBeTruthy();
+    expect(card.getByRole('link')).toBeTruthy();
+  }
+  expect(screen.getAllByRole('region')).toHaveLength(5);
+  expect(document.body.textContent).not.toMatch(/CID|metadado/i);
+});
+
+it('sessão vazia: tudo falta, com o que falta', () => {
+  montar();
+  expect(estadoDe('Criar o certificado')).toBe('Falta: criar a arte e as informações');
+  expect(estadoDe('Publicar o contrato')).toBe('Falta: conectar a carteira e publicar o contrato');
+  expect(estadoDe('Entregar aos membros')).toBe('Falta: conectar a carteira, publicar o contrato e conferir a arte');
+  expect(estadoDe('Prova e kit')).toBe('Falta: publicar o contrato e emitir os certificados');
+  expect(estadoDe('Mostrar no seu site')).toBe('Falta: o endereço do contrato');
+});
+
+it('só conectada: Publicar pede só o contrato', () => {
+  montar({ conexao: CONEXAO });
+  expect(estadoDe('Publicar o contrato')).toBe('Falta: publicar o contrato');
+});
+
+it('com arte: Criar feito; Emitir ainda pede carteira e contrato, não a arte', () => {
+  montar({ arte: ARTE });
+  expect(estadoDe('Criar o certificado')).toBe('✓ Feito');
+  expect(estadoDe('Entregar aos membros')).toBe('Falta: conectar a carteira e publicar o contrato');
+});
+
+it('arte ainda não conferida (gerada): Emitir pede conferir a arte', () => {
+  montar({ conexao: CONEXAO, contrato: CONTRATO, arte: { ...ARTE, conferida: false } });
+  expect(estadoDe('Entregar aos membros')).toBe('Falta: conferir a arte');
+});
+
+it('com contrato: Publicar e Mostrar no seu site feitos; Prova ainda falta emitir', () => {
+  montar({ contrato: CONTRATO });
+  expect(estadoDe('Publicar o contrato')).toBe('✓ Feito');
+  expect(estadoDe('Mostrar no seu site')).toBe('✓ Feito');
+  expect(estadoDe('Prova e kit')).toBe('Falta: emitir os certificados');
+});
+
+it('tudo pronto menos a emissão: Emitir diz "emitir os certificados"', () => {
+  montar({ conexao: CONEXAO, contrato: CONTRATO, arte: ARTE });
+  expect(estadoDe('Entregar aos membros')).toBe('Falta: emitir os certificados');
+});
+
+it('com resultado emitido: Entregar e Prova feitos; só "falhou" não conta', () => {
+  montar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'emitido', tokenId: 0n }] });
+  expect(estadoDe('Entregar aos membros')).toBe('✓ Feito');
+  expect(estadoDe('Prova e kit')).toBe('✓ Feito');
+  cleanup();
+  limparSessao();
+  montar({ conexao: CONEXAO, contrato: CONTRATO, resultados: [{ membro: A, status: 'falhou' }] });
+  expect(estadoDe('Entregar aos membros')).not.toBe('✓ Feito');
+  expect(estadoDe('Prova e kit')).toBe('Falta: emitir os certificados');
+});
+
+it('link da integração: sem contrato, com contrato, com contrato e cidJson', () => {
+  montar();
+  expect(screen.getByRole('link', { name: 'Abrir: Mostrar no seu site' }).getAttribute('href')).toBe('/integracao');
+  cleanup();
+  montar({ contrato: CONTRATO });
+  expect(screen.getByRole('link', { name: 'Abrir: Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${CONTRATO}`);
+  cleanup();
+  montar({ contrato: CONTRATO, arte: ARTE });
+  expect(screen.getByRole('link', { name: 'Abrir: Mostrar no seu site' }).getAttribute('href')).toBe(`/integracao?contrato=${CONTRATO}&cid=bafyJSON`);
+});
+
+it.each([
+  ['Criar o certificado', '/criar'], ['Publicar o contrato', '/publicar'], ['Entregar aos membros', '/emitir'],
+  ['Prova e kit', '/prova'], ['Mostrar no seu site', '/integracao'],
+])('clicar em "%s" abre %s, sem nada bloqueado', (nome, rota) => {
+  montar();
+  fireEvent.click(screen.getByRole('link', { name: `Abrir: ${nome}` }));
+  expect(screen.getByTestId('local').textContent).toBe(rota);
+});
