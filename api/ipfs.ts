@@ -77,6 +77,10 @@ async function subir(jwt: string, conteudo: string, arquivo: string, tipo: strin
   }
 }
 
+// Variável de ambiente sem espaço/quebra de linha nas pontas; vazia depois do trim = ausente.
+// ("fake-jwt\n" quebraria o header Authorization; "seg-12345\n" daria 401 para todos; "2026-12-14\n" fecharia o envio.)
+const env = (nome: 'ATE' | 'CODIGO_TURMA' | 'PINATA_JWT') => process.env[nome]?.trim() || undefined;
+
 // Ordem (CTO decidiu 20:36, decisoes.md T07-35): código → prazo → forma/limites → arte → dado pessoal → Pinata.
 // Quem não tem o código não aprende prazo, limite nem regra de dado pessoal.
 export async function POST(req: Request): Promise<Response> {
@@ -88,11 +92,11 @@ export async function POST(req: Request): Promise<Response> {
     // corpo que não é JSON (ou ilegível) = código ausente
   }
 
-  const esperado = process.env.CODIGO_TURMA;
+  const esperado = env('CODIGO_TURMA');
   const recebido = typeof corpo === 'object' && corpo !== null ? (corpo as { codigoTurma?: unknown }).codigoTurma : undefined;
   if (!esperado || !mesmoCodigo(typeof recebido === 'string' ? recebido : '', esperado)) return erro('codigo-invalido');
 
-  if (prazoEncerrado(process.env.ATE, Date.now())) return erro('envio-encerrado');
+  if (prazoEncerrado(env('ATE'), Date.now())) return erro('envio-encerrado');
 
   if (bruto.length > LIMITES.corpo) return erro('arte-grande');
   const v = validarPedido(corpo);
@@ -107,7 +111,7 @@ export async function POST(req: Request): Promise<Response> {
   const pessoal = procurarDadoPessoal(pedido.campos, pedido.nome, pedido.descricao);
   if (pessoal) return erro('dado-pessoal', pessoal.motivo, pessoal.campoId);
 
-  const jwt = process.env.PINATA_JWT;
+  const jwt = env('PINATA_JWT');
   if (!jwt) return erro('pinata-falhou');
 
   let svg: string;

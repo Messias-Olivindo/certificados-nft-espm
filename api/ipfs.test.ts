@@ -299,6 +299,32 @@ describe('Pinata falhou / limite (sem repassar o corpo)', () => {
   });
 });
 
+// Volta 2 (revisões T-07 #10): env var com \n no fim (comum ao colar no painel da Vercel) vale sem o \n.
+describe('variáveis de ambiente com espaço nas pontas', () => {
+  it('ATE "2026-12-14\\n" mantém o envio aberto até 14/12 23:59 -03:00', async () => {
+    vi.stubEnv('ATE', '2026-12-14\n');
+    vi.setSystemTime(new Date('2026-12-14T23:59:00-03:00'));
+    expect((await enviar(pedido())).status).toBe(200);
+  });
+
+  it('CODIGO_TURMA "seg-12345\\n" aceita o código "seg-12345"', async () => {
+    vi.stubEnv('CODIGO_TURMA', 'seg-12345\n');
+    expect((await enviar({ ...pedido(), codigoTurma: 'seg-12345' })).status).toBe(200);
+  });
+
+  it('PINATA_JWT "fake-jwt\\n" vai ao header sem a quebra de linha', async () => {
+    vi.stubEnv('PINATA_JWT', 'fake-jwt\n');
+    expect((await enviar(pedido())).status).toBe(200);
+    for (const c of chamadas) expect((c.init.headers as Record<string, string>).Authorization).toBe('Bearer fake-jwt');
+  });
+
+  it('PINATA_JWT só com espaço = ausente → 502 sem chamar a rede', async () => {
+    vi.stubEnv('PINATA_JWT', ' \n ');
+    await recusa(pedido(), 502, 'pinata-falhou');
+    expect(chamadas).toEqual([]);
+  });
+});
+
 // T07-35 (CTO decidiu 20:36): código → prazo → forma/limites → arte → dado pessoal → Pinata.
 describe('ordem das recusas', () => {
   const errado = 'fake-codigo-turma-errado';
