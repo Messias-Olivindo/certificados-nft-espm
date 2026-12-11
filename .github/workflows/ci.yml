@@ -22,6 +22,11 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - uses: foundry-rs/foundry-toolchain@v1 # anvil e forge no PATH: testes de src/cadeia/ rodam contra anvil local
+      - name: npm test precisa incluir api/ e src/certificado/ (T-12; um exclude no vitest não pode tirá-los em silêncio)
+        run: |
+          npx vitest list --filesOnly > testes.txt
+          grep -q '^api/ipfs.test.ts$' testes.txt
+          grep -q '^src/certificado/' testes.txt
       - run: npm test
       - run: npm run build
         env:
