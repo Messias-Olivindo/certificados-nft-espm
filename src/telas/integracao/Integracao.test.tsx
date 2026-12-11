@@ -81,3 +81,42 @@ it('cópia ok: mostra "copiado!"', async () => {
   fireEvent.click(screen.getAllByRole('button', { name: 'Copiar' })[0]);
   await waitFor(() => expect(screen.getByText('copiado!')).toBeTruthy());
 });
+
+// ---- T-11: novo padrão, Sessão, 16 px ----
+import { readFileSync } from 'node:fs';
+import { gravar } from '../../sessao/armazenamento';
+
+it('usa a moldura Modulo: título do card, "O que faz", painel de sessão, sem link antigo', () => {
+  monta('/integracao');
+  expect(screen.getByRole('heading', { level: 1, name: 'Mostrar no seu site' })).toBeTruthy();
+  expect(screen.getByText('O que faz:')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+  expect(screen.getByText('← Início')).toBeTruthy();
+  expect(screen.queryByText(/Voltar ao assistente/)).toBeNull();
+});
+
+it('preenche pela Sessão; a URL ganha; o aluno edita', () => {
+  localStorage.clear();
+  gravar({ contrato: C as `0x${string}`, arte: { cidArte: 'x', cidJson: CID, origem: 'gerada', conferida: true } });
+  monta('/integracao');
+  expect((screen.getByLabelText(/Endereço do contrato/) as HTMLInputElement).value).toBe(C);
+  expect((screen.getByLabelText(/Código \(CID\)/) as HTMLInputElement).value).toBe(CID);
+  cleanup();
+  const OUTRO = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
+  monta(`/integracao?contrato=${OUTRO}`);
+  const campo = screen.getByLabelText(/Endereço do contrato/) as HTMLInputElement;
+  expect(campo.value).toBe(OUTRO);
+  fireEvent.change(campo, { target: { value: C } });
+  expect(campo.value).toBe(C);
+  localStorage.clear();
+});
+
+it('sem <small> e sem font-size abaixo de 16 px', () => {
+  const { container } = monta('/integracao');
+  expect(container.querySelector('small')).toBeNull();
+  const css = readFileSync('src/telas/integracao/Integracao.css', 'utf8');
+  for (const m of css.matchAll(/font-size:\s*([\d.]+)(px|rem|em)/g)) {
+    const px = m[2] === 'px' ? Number(m[1]) : Number(m[1]) * 16;
+    expect(px).toBeGreaterThanOrEqual(16);
+  }
+});
