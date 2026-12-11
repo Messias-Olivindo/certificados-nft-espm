@@ -7,7 +7,7 @@ import type { Endereco, TokenInfo } from '../../contracts/tipos';
 import { Aviso } from '../../ui/Aviso';
 import { Botao } from '../../ui/Botao';
 import { buscarJson } from './buscarJson';
-import { abreviar, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica, type Visao } from './derivar';
+import { ARTE_EMBED_MAX, abreviar, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica, type Visao } from './derivar';
 import './publica.css';
 
 type Estado<T> = { s: 'carregando' } | { s: 'erro'; motivo: string } | { s: 'ok'; v: T };
@@ -78,10 +78,11 @@ const MSG_META = {
 } as const;
 
 // Tenta um gateway por vez; só quando todos falham mostra o aviso.
-function Arte({ srcs, alt }: { srcs: string[]; alt: string }) {
+function Arte({ srcs, alt, embed }: { srcs: string[]; alt: string; embed: boolean }) {
   const [i, setI] = useState(0);
   if (i >= srcs.length) return <Aviso tipo="info">Não foi possível carregar a imagem agora.</Aviso>;
-  return <img className="arte" src={srcs[i]} alt={alt} referrerPolicy="no-referrer" onError={() => setI(i + 1)} />;
+  const estilo = embed ? { maxHeight: `${ARTE_EMBED_MAX}px`, width: 'auto', maxWidth: '100%', margin: '0 auto', objectFit: 'contain' as const } : undefined;
+  return <img className="arte" style={estilo} src={srcs[i]} alt={alt} referrerPolicy="no-referrer" onError={() => setI(i + 1)} />;
 }
 
 function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boolean; contrato: Endereco; id: string }) {
@@ -109,7 +110,7 @@ function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boole
           {meta.motivo === 'rede' && <Botao onClick={() => { setMeta({ s: 'carregando' }); setTentativa(t => t + 1); }}>Tentar de novo</Botao>}
         </Aviso>
       )}
-      {img?.tipo === 'ipfs' && <Arte key={img.srcs.join('|')} srcs={img.srcs} alt={v?.name ?? 'Certificado'} />}
+      {img?.tipo === 'ipfs' && <Arte key={img.srcs.join('|')} srcs={img.srcs} alt={v?.name ?? 'Certificado'} embed={embed} />}
       {img?.tipo === 'fora' && <Aviso tipo="info">Imagem fora do IPFS, não carregada: <span className="url">{img.url}</span></Aviso>}
       {img?.tipo === 'sem-gateway' && <Aviso tipo="info">Não foi possível carregar a imagem agora (nenhum endereço de IPFS configurado).</Aviso>}
       {v?.name && <h1>{v.name}</h1>}
@@ -119,8 +120,10 @@ function Cartao({ token, embed, contrato, id }: { token: TokenInfo; embed: boole
           {v.attributes.map((a, i) => <div key={i}><dt>{a.trait_type}</dt><dd>{a.value}</dd></div>)}
         </dl>
       )}
-      <p className="dono">Dono: {embed ? abreviar(token.dono) : <><span className="completo">{token.dono}</span> ({abreviar(token.dono)})</>}</p>
-      {token.locked && <p className="intransf">intransferível</p>}
+      <div className="dono-linha">
+        <p className="dono">Dono: {embed ? abreviar(token.dono) : <><span className="completo">{token.dono}</span> ({abreviar(token.dono)})</>}</p>
+        {token.locked && <p className="intransf">intransferível</p>}
+      </div>
       <Selo contrato={contrato} />
       {!embed && (
         <section className="compartilhar">

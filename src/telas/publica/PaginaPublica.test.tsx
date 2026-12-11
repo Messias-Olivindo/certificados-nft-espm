@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cadeia } from '../../cadeia';
 import { REDE } from '../../cadeia/rede';
 import { PaginaPublica } from './PaginaPublica';
-import { trechoIframe, urlCanonica } from './derivar';
+import { ALTURA_EMBED, ARTE_EMBED_MAX, trechoIframe, urlCanonica } from './derivar';
 
 vi.mock('../../cadeia', async () => ({ cadeia: (await import('../../contracts/mock')).cadeiaMock }));
 
@@ -190,4 +190,22 @@ it('execCommand true: "copiado!" e sem aviso; tentar de novo e funcionar tira o 
   await screen.findByText('copiado!');
   expect(screen.queryByLabelText('Texto para copiar: Copiar trecho')).toBeNull();
   expect(screen.queryByText(/Não consegui copiar/)).toBeNull();
+});
+
+it('embed: a arte tem altura máxima; fora do embed não; trecho usa ALTURA_EMBED; selo igual nos dois', async () => {
+  meta({ name: 'N', image: 'ipfs://bafyArte' });
+  const { container } = abrir(`/c/${C}/1?embed=1`);
+  const seloEmbed = (await screen.findByText(FRASE)).textContent;
+  await waitFor(() => expect(container.querySelector('img.arte')).toBeTruthy());
+  expect((container.querySelector('img.arte') as HTMLImageElement).style.maxHeight).toBe(`${ARTE_EMBED_MAX}px`);
+  cleanup();
+  meta({ name: 'N', image: 'ipfs://bafyArte' });
+  const fora = abrir(`/c/${C}/1`);
+  const seloFora = (await screen.findByText(FRASE)).textContent;
+  await waitFor(() => expect(fora.container.querySelector('img.arte')).toBeTruthy());
+  expect((fora.container.querySelector('img.arte') as HTMLImageElement).style.maxHeight).toBe('');
+  expect(seloEmbed).toBe(seloFora);
+  expect(seloEmbed).toBe(FRASE);
+  expect(trechoIframe(C, '1')).toContain(`width="420" height="${ALTURA_EMBED}"`);
+  expect(ALTURA_EMBED).toBeLessThanOrEqual(560);
 });

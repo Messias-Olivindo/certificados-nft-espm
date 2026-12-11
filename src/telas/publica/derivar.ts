@@ -7,8 +7,12 @@ export const contratoValido = (s: string) => /^0x[0-9a-fA-F]{40}$/.test(s);
 export const idValido = (s: string) => /^(0|[1-9][0-9]{0,77})$/.test(s) && BigInt(s) <= (1n << 256n) - 1n;
 
 export const urlCanonica = (contrato: string, id: string) => `${SITE}/c/${contrato}/${id}`;
+// Altura máxima da arte no embed (px) e altura do iframe copiado: o cartão inteiro cabe sem rolar por dentro.
+export const ARTE_EMBED_MAX = 200;
+// Medido (Chromium, 420 px): 426 px com título de 1 linha, 462 com 2 linhas; +40 de folga = 502, arredondado para 510.
+export const ALTURA_EMBED = 510;
 export const trechoIframe = (contrato: string, id: string) =>
-  `<iframe src="${urlCanonica(contrato, id)}?embed=1" width="420" height="560" style="border:0" title="Certificado"></iframe>`;
+  `<iframe src="${urlCanonica(contrato, id)}?embed=1" width="420" height="${ALTURA_EMBED}" style="border:0" title="Certificado"></iframe>`;
 
 export const abreviar = (e: string) => (e.length > 12 ? `${e.slice(0, 6)}…${e.slice(-4)}` : e);
 

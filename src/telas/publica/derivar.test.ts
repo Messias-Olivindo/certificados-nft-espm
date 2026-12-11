@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica } from './derivar';
+import { ALTURA_EMBED, contratoValido, decidirImagem, idValido, normalizar, trechoIframe, urlCanonica } from './derivar';
 
 const C = '0x7a3F000000000000000000000000000000009c21';
 const G = ['https://gw.test/ipfs/'];
@@ -40,5 +40,5 @@ it('validação de link', () => {
 });
 it('trecho e URL canonical trazem contrato e id reais', () => {
   expect(urlCanonica(C, '7')).toBe(`https://certificados-espm.vercel.app/c/${C}/7`);
-  expect(trechoIframe(C, '7')).toBe(`<iframe src="https://certificados-espm.vercel.app/c/${C}/7?embed=1" width="420" height="560" style="border:0" title="Certificado"></iframe>`);
+  expect(trechoIframe(C, '7')).toBe(`<iframe src="https://certificados-espm.vercel.app/c/${C}/7?embed=1" width="420" height="${ALTURA_EMBED}" style="border:0" title="Certificado"></iframe>`);
 });

@@ -22,3 +22,11 @@
 .pagina .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .pagina .copia-falhou { flex-basis: 100%; min-width: 0; }
 .pagina .copia-falhou textarea { display: block; width: 100%; font: inherit; font-family: monospace; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; }
+/* embed: cartão compacto (cabe em ALTURA_EMBED), sem baixar a fonte de 16 px */
+.pagina .dono-linha { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.pagina.embed .dono-linha p, .pagina.embed .selo, .pagina.embed .selo-aviso { margin: 0; }
+.pagina.embed .dono-linha { margin: 0 0 4px; }
+.pagina.embed h1 { margin: 4px 0; }
+.pagina.embed .intransf { padding: 0 10px; }
+.pagina.embed .selo { padding: 4px 10px; margin-bottom: 4px; }
+.pagina.embed .ui-aviso { margin: 4px 0; padding: 4px 8px; }
