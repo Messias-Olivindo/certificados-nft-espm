@@ -783,6 +783,34 @@ describe('(8) alça desabilitada não arrasta durante o envio (D1)', () => {
     expect(alca().getAttribute('aria-label')).toBe('Mover: Emissor, x 33%, y 14%');
     expect(alca().className).toContain('criar-alca-ativa');
   });
+
+  // T09-36/37: o arrasto COMEÇA antes do envio; a captura do ponteiro continua entregando movimento com o botão desabilitado
+  it('arrasto começado ANTES de enviar e continuado durante o envio não move a alça nem muda a prévia, e não retoma depois', async () => {
+    let soltar: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise<Response>((ok) => { soltar = ok; }));
+    montar();
+    codigo();
+    const caixaPrevia = document.querySelector('.criar-previa-caixa') as HTMLElement;
+    vi.spyOn(caixaPrevia, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    const alca = () => screen.getByRole('button', { name: /^Mover: Emissor, x / });
+    const inicial = alca().getAttribute('aria-label');
+    fireEvent.pointerDown(alca(), { pointerId: 1, clientX: 100, clientY: 50 });
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 120, clientY: 60 });
+    const noEnvio = alca().getAttribute('aria-label');
+    expect(noEnvio).not.toBe(inicial); // o arrasto antes do envio funcionou
+    const previaNoEnvio = caixaPrevia.innerHTML;
+    fireEvent.click(enviar());
+    expect(alca().matches(':disabled')).toBe(true);
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 40, clientY: 20 }); // continua arrastando durante o envio
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(alca().getAttribute('aria-label')).toBe(noEnvio);
+    expect(caixaPrevia.innerHTML).toBe(previaNoEnvio);
+    await act(async () => { soltar(json(SUCESSO)); });
+    await screen.findByText(/Pronto!/);
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 10, clientY: 10 }); // o arrasto foi solto: sem pointerDown novo, nada se move
+    expect(alca().getAttribute('aria-label')).toBe(noEnvio);
+    expect(screen.getByText(/Pronto!/)).toBeTruthy();
+  });
 });
 
 describe('(5) dado pessoal na descrição destaca a descrição (T09-20)', () => {

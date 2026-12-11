@@ -66,7 +66,12 @@ export function Previa({ previa, campos, selecionado, onSelecionar, onMover }: P
                 arrastando.current = c.id;
                 try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* sem captura, o movimento segue pela alça */ }
               }}
-              onPointerMove={(e) => { if (arrastando.current === c.id) mover(c.id, e); }}
+              onPointerMove={(e) => {
+                if (arrastando.current !== c.id) return;
+                // arrasto começado antes do envio: o botão desabilitou, mas a captura do ponteiro continua entregando eventos; solta o arrasto
+                if (e.currentTarget.matches(':disabled')) { arrastando.current = null; return; }
+                mover(c.id, e);
+              }}
               onPointerUp={soltar}
               onPointerCancel={soltar}
             >
