@@ -1,7 +1,7 @@
 // O mesmo desenho na prévia (navegador) e no arquivo final (função). Nenhum valor do pedido entra em atributo:
 // texto só dentro de <text>, escapado; números e cores saem de conta nossa ou de tabela fixa; o href da arte é refeito dos bytes.
 import type { Campo, Fundo } from '../contracts/certificado';
-import { decodificarTolerante, mimeDaAssinatura } from './arte.ts';
+import { decodificarEstrito, mimeDaAssinatura } from './arte.ts';
 import { CORES, TAMANHOS } from './regras.ts';
 
 const L = 1600;
@@ -30,9 +30,9 @@ const MODELO = [
 
 function fundoSvg(fundo: Fundo): string {
   if (fundo.tipo !== 'arte') return MODELO;
-  const binario = decodificarTolerante(fundo.base64);
+  const binario = decodificarEstrito(fundo.base64); // a mesma checagem do lerArte: nunca perde bytes em silêncio
   const mime = binario === null ? null : mimeDaAssinatura(binario);
-  if (binario === null || mime === null) return MODELO; // o servidor já barrou antes; aqui é só defesa
+  if (binario === null || mime === null) throw new Error('A arte não é um PNG ou JPG válido (base64 inválido).');
   return `<image href="data:${mime};base64,${btoa(binario)}" x="0" y="0" width="${L}" height="${A}" preserveAspectRatio="xMidYMid slice"/>`;
 }
 
@@ -48,6 +48,8 @@ function textoSvg(c: Campo): string {
   return `<text x="${coordenada(c.x, L)}" y="${coordenada(c.y, A)}" font-size="${tamanho}" fill="${cor}" text-anchor="middle" dominant-baseline="central">${escaparXml(c.valor)}</text>`;
 }
 
+// LANÇA Error (mensagem em português) se fundo.tipo === 'arte' e a arte não for base64 canônico de PNG/JPEG:
+// nunca cai para o modelo em silêncio. A prévia da T-09 deve capturar; a função (api/ipfs.ts) já barra antes com lerArte.
 export function montarSvg(fundo: Fundo, campos: Campo[]): string {
   const textos = campos.filter((c) => c.naImagem === true).map(textoSvg).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${L}" height="${A}" viewBox="0 0 ${L} ${A}">`

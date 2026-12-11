@@ -4,7 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import type { RespostaIpfs } from '../src/contracts/certificado';
 import { GET, POST } from './ipfs';
 import { LIMITES, montarSvg } from '../src/certificado/index';
-import { GIF, PNG_1X1, campo, pedido } from '../src/certificado/fixtures';
+import { GIF, JPEG_1X1, PNG_1X1, campo, pedido } from '../src/certificado/fixtures';
+
+// montarSvg verdadeiro, com uma chave para forçá-lo a lançar (prova de que a função nunca deixa a exceção vazar).
+const svgLanca = vi.hoisted(() => ({ ligado: false }));
+vi.mock('../src/certificado/svg.ts', async (original) => {
+  const m = await original<typeof import('../src/certificado/svg.ts')>();
+  return { ...m, montarSvg: (...a: Parameters<typeof m.montarSvg>) => {
+    if (svgLanca.ligado) throw new Error('A arte não é um PNG ou JPG válido (base64 inválido).');
+    return m.montarSvg(...a);
+  } };
+});
 
 const JWT = 'fake-jwt-pinata-eyFAKE';
 const CODIGO = 'fake-codigo-turma-123';
@@ -18,6 +28,7 @@ let consoles: MockInstance[];
 const ok = (cid: string) => () => new Response(JSON.stringify({ IpfsHash: cid, PinSize: 1, Timestamp: 'x' }), { status: 200 });
 
 beforeEach(() => {
+  svgLanca.ligado = false;
   chamadas = [];
   respostasPinata = [ok('bafyarte111'), ok('bafyjson222')];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
@@ -145,11 +156,30 @@ describe('envio-encerrado → 403', () => {
 });
 
 describe('arte-invalida e arte-grande', () => {
+  // T07-07/T07-38: base64 hostil ou arte sem estrutura → nenhum SVG é gerado nem enviado (0 on*, 0 <script> por construção).
   it.each([
     ['GIF', GIF],
     ['base64 com aspas (M1b-1)', 'iVBORw0KGgoAAAA" onerror="x"'],
-  ])('%s → 400 arte-invalida', async (_, base64) => {
+    ['URL-safe', JPEG_1X1.replace(/\+/g, '-').replace(/\//g, '_')],
+    ['espaço', `${PNG_1X1.slice(0, 8)} ${PNG_1X1.slice(8)}`],
+    ['data: na frente', `data:image/png;base64,${PNG_1X1}`],
+    ['PNG de 8 bytes', btoa('\x89PNG\r\n\x1a\n')],
+    ['PNG de 20 bytes', btoa('\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01')],
+    ['JPEG de 3 bytes', btoa('\xff\xd8\xff')],
+    ['PNG sem IEND', btoa(atob(PNG_1X1).slice(0, -12))],
+  ])('%s → 400 arte-invalida, 0 chamadas ao Pinata', async (_, base64) => {
     await recusa(pedido({ fundo: { tipo: 'arte', base64 } }), 400, 'arte-invalida');
+    expect(chamadas).toEqual([]);
+  });
+
+  it('JPEG real passa e sobe com o mime dos bytes', async () => {
+    expect((await enviar(pedido({ fundo: { tipo: 'arte', base64: JPEG_1X1 } }))).status).toBe(200);
+    expect(await (await arquivo(chamadas[0])).text()).toContain(`href="data:image/jpeg;base64,${JPEG_1X1}"`);
+  });
+
+  it('se montarSvg lançar, a função devolve 400 arte-invalida em JSON (nunca 500 sem corpo) e não chama o Pinata', async () => {
+    svgLanca.ligado = true;
+    await recusa(pedido({ fundo: { tipo: 'arte', base64: PNG_1X1 } }), 400, 'arte-invalida');
     expect(chamadas).toEqual([]);
   });
 
@@ -157,8 +187,10 @@ describe('arte-invalida e arte-grande', () => {
     await recusa(pedido({ fundo: { tipo: 'arte', base64: 'A'.repeat(LIMITES.arteCaracteres + 4) } }), 413, 'arte-grande');
   });
   it('bytes acima de 1 MB → 413', async () => {
-    const sig = '\x89PNG\r\n\x1a\n';
-    await recusa(pedido({ fundo: { tipo: 'arte', base64: btoa(sig + '\0'.repeat(LIMITES.arteBytes + 1 - sig.length)) } }), 413, 'arte-grande');
+    const inicio = '\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR';
+    const fim = '\0\0\0\0IEND\xaeB`\x82'; // PNG com estrutura (T07-38), 1 MB + 1 byte
+    const png = inicio + '\0'.repeat(LIMITES.arteBytes + 1 - inicio.length - fim.length) + fim;
+    await recusa(pedido({ fundo: { tipo: 'arte', base64: btoa(png) } }), 413, 'arte-grande');
   });
   it('corpo acima de ~1,5 MB → 413', async () => {
     await recusa({ ...pedido(), lixo: 'x'.repeat(LIMITES.corpo) }, 413, 'arte-grande');

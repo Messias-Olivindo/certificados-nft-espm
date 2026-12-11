@@ -110,8 +110,15 @@ export async function POST(req: Request): Promise<Response> {
   const jwt = process.env.PINATA_JWT;
   if (!jwt) return erro('pinata-falhou');
 
+  let svg: string;
+  try {
+    svg = montarSvg(pedido.fundo, pedido.campos); // lança se a arte não for PNG/JPEG canônico; lerArte já barrou, aqui é defesa
+  } catch {
+    return erro('arte-invalida');
+  }
+
   const sinal = AbortSignal.timeout(PINATA_ORCAMENTO_MS);
-  const arte = await subir(jwt, montarSvg(pedido.fundo, pedido.campos), 'certificado.svg', 'image/svg+xml', sinal);
+  const arte = await subir(jwt, svg, 'certificado.svg', 'image/svg+xml', sinal);
   if (!arte.ok) return erro(arte.erro);
   const json = await subir(jwt, JSON.stringify(montarJson(pedido, arte.cid)), 'certificado.json', 'application/json', sinal);
   if (!json.ok) return erro(json.erro);

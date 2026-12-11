@@ -4,19 +4,21 @@ import { LIMITES } from './regras.ts';
 export type MimeArte = 'image/png' | 'image/jpeg';
 
 // "binário" = string com um caractere por byte (o que atob devolve e btoa aceita).
+// Estrutura mínima, não só a assinatura (T07-38): PNG = assinatura + IHDR logo depois e chunk IEND fechando o arquivo;
+// JPEG = SOI (FF D8 FF) no início e EOI (FF D9) no fim. Arquivo cortado ou de 8 bytes não passa.
+const PNG_INICIO = '\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR';
+const PNG_IEND = '\0\0\0\0IEND'; // seguido dos 4 bytes do CRC: os 12 últimos bytes do arquivo
 export function mimeDaAssinatura(binario: string): MimeArte | null {
-  const b = (i: number) => binario.charCodeAt(i);
-  if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b(i) === v)) return 'image/png';
-  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg';
+  if (binario.startsWith(PNG_INICIO) && binario.slice(-12, -4) === PNG_IEND) return 'image/png';
+  if (binario.startsWith('\xff\xd8\xff') && binario.endsWith('\xff\xd9')) return 'image/jpeg';
   return null;
 }
 
-// Tolerante (para montarSvg): descarta o que não é base64 e ajusta o padding. Nunca lança.
-export function decodificarTolerante(base64: string): string | null {
-  let limpo = base64.replace(/[^A-Za-z0-9+/]/g, '');
-  if (limpo.length % 4 === 1) limpo = limpo.slice(0, -1);
+// Só base64 canônico (btoa(atob(s)) === s): URL-safe, espaço, aspas, "data:" na frente ou padding errado → null.
+export function decodificarEstrito(base64: string): string | null {
   try {
-    return atob(limpo.padEnd(Math.ceil(limpo.length / 4) * 4, '='));
+    const binario = atob(base64);
+    return btoa(binario) === base64 ? binario : null;
   } catch {
     return null;
   }
@@ -29,13 +31,8 @@ export type ResultadoArte =
 // Estrito (para o servidor): a string tem que ser base64 canônico, PNG/JPEG e ≤ 1 MB.
 export function lerArte(base64: string): ResultadoArte {
   if (base64.length > LIMITES.arteCaracteres) return { ok: false, erro: 'arte-grande' };
-  let binario: string;
-  try {
-    binario = atob(base64);
-    if (btoa(binario) !== base64) return { ok: false, erro: 'arte-invalida' };
-  } catch {
-    return { ok: false, erro: 'arte-invalida' };
-  }
+  const binario = decodificarEstrito(base64);
+  if (binario === null) return { ok: false, erro: 'arte-invalida' };
   const mime = mimeDaAssinatura(binario);
   if (!mime) return { ok: false, erro: 'arte-invalida' };
   if (binario.length > LIMITES.arteBytes) return { ok: false, erro: 'arte-grande' };

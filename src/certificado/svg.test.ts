@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Campo, Fundo } from '../contracts/certificado';
 import { escaparXml, montarSvg } from './index';
-import { JPEG_FALSO, GIF, PNG_1X1, atributosDeEvento, campo, inspecionarSvg } from './fixtures';
+import { JPEG_1X1, GIF, PNG_1X1, atributosDeEvento, campo, inspecionarSvg } from './fixtures';
 
 const textoSvg = (svg: string) => [...inspecionarSvg(svg).doc.getElementsByTagName('text')].map((t) => t.textContent);
 
@@ -80,15 +80,23 @@ describe('montarSvg (item 4)', () => {
     expect([img.getAttribute('x'), img.getAttribute('y'), img.getAttribute('width'), img.getAttribute('height')]).toEqual(['0', '0', '1600', '1131']);
     expect(img.getAttribute('preserveAspectRatio')).toBe('xMidYMid slice');
     expect(svg).not.toContain('stroke="#0B2545"'); // sem moldura do modelo por baixo
-    expect(montarSvg({ tipo: 'arte', base64: JPEG_FALSO }, [])).toContain(`href="data:image/jpeg;base64,${JPEG_FALSO}"`);
+    expect(montarSvg({ tipo: 'arte', base64: JPEG_1X1 }, [])).toContain(`href="data:image/jpeg;base64,${JPEG_1X1}"`);
   });
 
-  it('bytes que não são PNG/JPEG: não lança, usa o modelo', () => {
-    for (const base64 of [GIF, '', '!!!', 'A']) {
-      const svg = montarSvg({ tipo: 'arte', base64 }, []);
-      expect(svg).not.toContain('<image');
-      expect(svg).toContain('#F7F5F0');
-    }
+  // T07-07: a mesma checagem estrita do lerArte; nunca perde bytes em silêncio nem cai para o modelo.
+  it.each([
+    ['GIF', GIF],
+    ['vazio', ''],
+    ['lixo', '!!!'],
+    ['1 caractere', 'A'],
+    ['URL-safe (-_)', JPEG_1X1.replace(/\+/g, '-').replace(/\//g, '_')],
+    ['espaço no meio', `${PNG_1X1.slice(0, 8)} ${PNG_1X1.slice(8)}`],
+    ['aspas', 'iVBORw0KGgoAAAA" onerror="x"'],
+    ['data: na frente', `data:image/png;base64,${PNG_1X1}`],
+    ['sem padding', PNG_1X1.replace(/=+$/, '')],
+    ['PNG cortado (sem IEND)', btoa(atob(PNG_1X1).slice(0, -12))],
+  ])('arte %s: lança Error em português, nenhum SVG sai', (_, base64) => {
+    expect(() => montarSvg({ tipo: 'arte', base64 }, [campo()])).toThrow(new Error('A arte não é um PNG ou JPG válido (base64 inválido).'));
   });
 
   it('nenhum recurso externo', () => {
@@ -100,7 +108,6 @@ describe('montarSvg (item 4)', () => {
 
 describe('pedido hostil não vira atributo (item 2b, M1b-1)', () => {
   const hostis: [string, Fundo, Campo[]][] = [
-    ['base64 com aspas', { tipo: 'arte', base64: 'iVBORw0KGgoAAAA" onerror="x"' }, [campo()]],
     ['x string com aspas', { tipo: 'modelo' }, [campo({ x: '50" onload="x' as unknown as number })]],
     ['tamanho com tag', { tipo: 'modelo' }, [campo({ tamanho: 'G"><script>alert(1)</script>' as unknown as Campo['tamanho'] })]],
     ['cor com aspas', { tipo: 'modelo' }, [campo({ cor: 'clara" onclick="x' as unknown as Campo['cor'] })]],
@@ -129,9 +136,8 @@ describe('pedido hostil não vira atributo (item 2b, M1b-1)', () => {
     expect([b.getAttribute('x'), b.getAttribute('y')]).toEqual(['0.00', '1131.00']);
   });
 
-  it('base64 com lixo é limpo e recodificado (nada do texto original no href)', () => {
-    const svg = montarSvg({ tipo: 'arte', base64: 'iVBORw0KGgoAAAA" onerror="x"' }, []);
-    const href = inspecionarSvg(svg).doc.getElementsByTagName('image')[0].getAttribute('href') ?? '';
-    expect(href).toMatch(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/);
+  // Base64 hostil não gera SVG nenhum (lança acima); pela função, nada é gerado nem enviado (api/ipfs.test.ts).
+  it('base64 com aspas (M1b-1): lança em vez de limpar e recodificar', () => {
+    expect(() => montarSvg({ tipo: 'arte', base64: 'iVBORw0KGgoAAAA" onerror="x"' }, [])).toThrow(/PNG ou JPG/);
   });
 });
