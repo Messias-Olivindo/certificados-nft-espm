@@ -13,7 +13,7 @@ async function abrirJson(cid: string, gateways: string[]): Promise<Achado> {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(g + cid, { signal: ctl.signal });
+      const res = await fetch(g + cid, { signal: ctl.signal, cache: 'no-store' }); // sem cache HTTP: a conferência precisa de uma resposta de agora
       respondeu = true;
       if (!res.ok) continue; // este gateway não achou; tenta o próximo
       if (Number(res.headers.get('content-length') ?? 0) > MAX_JSON) return { estado: 'falhou' };

@@ -200,3 +200,40 @@ it('5a: MetaMask em outra rede ao publicar → cita a rede (REDE.nome), diz que 
   expect(aviso.textContent).toMatch(/Próximo passo: abra a MetaMask, escolha a rede Rede-Do-Teste e clique de novo em "Publicar meu contrato"/);
   expect(aviso.textContent).not.toMatch(/Etherscan/);
 });
+
+// ---------- T-10 volta 2, item 7: recarregar em /publicar ----------
+const conexao = (conta = '0x' + '2'.repeat(40)) => ({ conta: conta as Endereco, chainId: 11155111, saldoWei: 5n });
+
+it('item 7: sem conexão a estimativa falha; quando a conexão chega, estima de novo (sem esperar a nova tentativa), o custo aparece e o aviso some', async () => {
+  vi.useFakeTimers(); // o tempo não anda: só a mudança da conexão pode disparar o 2º estimar
+  try {
+    m.estimar.mockRejectedValueOnce(new Error('Conecte a MetaMask primeiro.')).mockResolvedValue(semFalta);
+    const { rerender } = render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText(/Não consegui estimar o custo/)).toBeTruthy();
+    rerender(<TelaPublicar estado={{ resultados: [], conexao: conexao() }} atualizar={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText(/Custo estimado/)).toBeTruthy();
+    expect(screen.queryByText(/Não consegui estimar o custo/)).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
+it('item 7: conexão já gravada, mas a cadeia ainda sem conta no 1º estimar (carteira.ts reconfirma depois): a nova tentativa mostra o custo', async () => {
+  m.estimar.mockRejectedValueOnce(new Error('Conecte a MetaMask primeiro.')).mockResolvedValue(semFalta);
+  render(<TelaPublicar estado={{ resultados: [], conexao: conexao() }} atualizar={vi.fn()} />);
+  await screen.findByText(/Não consegui estimar o custo/);
+  expect(await screen.findByText(/Custo estimado/, undefined, { timeout: 2000 })).toBeTruthy();
+  expect(screen.queryByText(/Não consegui estimar o custo/)).toBeNull();
+  expect(m.estimar).toHaveBeenCalledTimes(2);
+});
+
+it('item 7: estimativa que continua falhando para de tentar (3 novas tentativas) e o aviso fica', async () => {
+  vi.useFakeTimers();
+  try {
+    m.estimar.mockRejectedValue(new Error('rpc fora'));
+    render(<TelaPublicar estado={{ resultados: [] }} atualizar={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(m.estimar).toHaveBeenCalledTimes(4);
+    expect(screen.getByText(/Não consegui estimar o custo/)).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});

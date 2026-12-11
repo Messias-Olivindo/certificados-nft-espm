@@ -159,8 +159,10 @@ it('arte gerada com conferida=false: também confere sozinha ao entrar e libera'
 it('(c) o image do JSON não aponta para a arte: trava e avisa', async () => {
   simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'b'.repeat(52), arte: true });
   montarEmitir();
-  expect(await screen.findByText(/aponta para outra arte/)).toBeTruthy();
+  expect(await screen.findByText(/O JSON aponta para outra arte: cole o par certo ou crie de novo/)).toBeTruthy();
   expect(botaoEmitir().disabled).toBe(true);
+  // item 4 (B-5): abrir no celular não conserta um JSON de outra arte, então a caixa nem existe
+  expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
 it('(d) JSON abre e a arte não: trava; a caixa "abri no celular" libera e desmarcar trava de novo', async () => {
@@ -234,6 +236,22 @@ it('(e) colou, conferiu com falha e marcou a caixa do celular: continua liberado
   fireEvent.click(screen.getByRole('button', { name: 'Continuar: emitir certificados' }));
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBRO } });
   await waitFor(() => expect(botaoEmitir().disabled).toBe(false));
+  // item 5 (B-2): liberado só pela caixa, o aviso não diz que o site conferiu
+  expect(screen.getByText('Você confirmou que abriu no celular; o site não conseguiu conferir.')).toBeTruthy();
+  expect(screen.queryByText(/Os códigos foram conferidos agora/)).toBeNull();
+});
+
+it('item 4: no painel, par cujo JSON aponta para outra arte: sem caixa e sem "Continuar" (a arte errada não pode ser liberada)', async () => {
+  simularIpfs({ json: 'ok', image: 'ipfs://bafy' + 'b'.repeat(52), arte: true });
+  gravar({ conexao: CONEXAO, contrato: CONTRATO });
+  montar('/emitir');
+  fireEvent.click(screen.getByRole('button', { name: 'Já tenho os códigos (CID)' }));
+  fireEvent.change(screen.getByLabelText('CID da arte'), { target: { value: CID } });
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  expect(await screen.findByText(/O JSON aponta para outra arte: cole o par certo ou crie de novo/)).toBeTruthy();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Continuar: emitir certificados' })).toBeNull();
 });
 
 // ---------- T-10 volta 1, item 1: o código do lote só muda pelo painel, que confere ----------

@@ -12,7 +12,7 @@ interface Props {
   cidArte: string;
   setCidArte: (v: string) => void;
   mostrarCampoArte: boolean; // na tela 2 o CID da arte já foi pedido acima
-  onLiberado: (cidArte: string, cidJson: string) => void;
+  onLiberado: (cidArte: string, cidJson: string, porCaixa: boolean) => void; // porCaixa: o site não conseguiu conferir; quem liberou foi a caixa do celular
   rotuloContinuar: string;
 }
 
@@ -50,8 +50,8 @@ export function PainelCids({ cidArte, setCidArte, mostrarCampoArte, onLiberado, 
       {conf && (
         <>
           <ResultadoConferencia conf={conf} caixa={caixa} setCaixa={setCaixa} />
-          {(conf.liberaEmissao || caixa) && (
-            <p><Botao onClick={() => onLiberado(valida!.arte, valida!.json)}>{rotuloContinuar}</Botao></p>
+          {(conf.liberaEmissao || (caixa && conf.imageBate !== false)) && (
+            <p><Botao onClick={() => onLiberado(valida!.arte, valida!.json, !conf.liberaEmissao)}>{rotuloContinuar}</Botao></p>
           )}
         </>
       )}

@@ -90,18 +90,25 @@ describe('item 5a: rede errada', () => {
 describe('item 5c: traduzirLinha', () => {
   it.each([
     ['a simulação recusou: OwnableUnauthorizedAccount', /não é a dona deste contrato.*Próximo passo: conecte a carteira que publicou/],
-    ['a simulação recusou: execution reverted', /o contrato recusou entregar para esta carteira.*Próximo passo: confira o endereço/],
-    ['a simulação recusou: reverted', /o contrato recusou entregar/],
+    ['a simulação recusou: execution reverted', /o contrato recusou sem dizer o motivo.*Próximo passo: confira se a carteira conectada é a que publicou o contrato e se o endereço do membro é uma carteira pessoal \(MetaMask\)/],
+    ['a simulação recusou: reverted', /o contrato recusou sem dizer o motivo/],
     ['Saldo insuficiente na carteira. Pegue ETH de teste no faucet: https://x.example/faucet', /sem SepoliaETH suficiente para pagar a taxa.*Próximo passo: pegue no faucet/],
   ])('%s → português com próximo passo', (cru, esperado) => {
     const t = traduzirLinha(cru);
-    expect(t).toMatch(esperado);
-    expect(t).not.toMatch(/reverted|Ownable|https?:/);
+    expect(t.texto).toMatch(esperado);
+    expect(t.texto).not.toMatch(/reverted|Ownable|https?:/);
+    expect(t.cru).toBeUndefined();
   });
   it('o que não casa passa sem mudar (inclusive o que já está em português)', () => {
     for (const t of ['sem saldo', 'recusado', 'não enviado', 'a transação reverteu na blockchain', 'este endereço não aceita certificados (é um contrato ou conta especial)'])
-      expect(traduzirLinha(t)).toBe(t);
+      expect(traduzirLinha(t)).toEqual({ texto: t });
   });
+  it.each(['nonce too low', 'An internal error was received.', 'Nonce provided for the transaction is lower than the current nonce of the account.'])(
+    'texto cru que não é reconhecido (%s) vira português com próximo passo e o cru fica à parte', (cru) => {
+      const t = traduzirLinha(cru);
+      expect(t.texto).toBe('o envio para esta carteira falhou. Próximo passo: tente de novo só os que falharam.');
+      expect(t.cru).toBe(cru);
+    });
 });
 
 // ---------- T-10 volta 1, item 6 ----------
@@ -114,10 +121,16 @@ describe('mesclar: quem já está na blockchain não é rebaixado', () => {
       expect(out.map((r) => r.status)).toEqual(['emitido', 'pulado-ja-tem']);
     }
   });
-  it('mas emitido/pulado PODEM entrar no lugar de pendente, falhou, ou um do outro', () => {
-    const out = mesclar([{ membro: A, status: 'pendente' }, { membro: B, status: 'falhou', erro: 'x' }, ok(C, 1n)], [ok(A, 5n), pulado(B), pulado(C)]);
-    expect(out.map((r) => r.status)).toEqual(['emitido', 'pulado-ja-tem', 'pulado-ja-tem']);
+  it('emitido PODE entrar no lugar de pendente, falhou ou pulado; pulado entra no lugar de pendente e falhou', () => {
+    const out = mesclar([{ membro: A, status: 'pendente' }, { membro: B, status: 'falhou', erro: 'x' }, pulado(C)], [ok(A, 5n), pulado(B), ok(C, 7n)]);
+    expect(out.map((r) => r.status)).toEqual(['emitido', 'pulado-ja-tem', 'emitido']);
     expect(out[0].tokenId).toBe(5n);
+    expect(out[2].tokenId).toBe(7n);
+  });
+  it('pulado não substitui emitido: guarda o txHash e o tokenId (o card do início conta só "emitido")', () => {
+    const emitido: ResultadoEmissao = { membro: C, status: 'emitido', tokenId: 1n, txHash: '0xc' };
+    const out = mesclar([emitido], [pulado(C)]);
+    expect(out).toEqual([emitido]);
   });
   it('aplicarFalhas (que usa mesclar) não rebaixa quem emitiu mesmo que o envio tenha rejeitado', () => {
     const out = aplicarFalhas([ok(A, 0n)], [A, B]);

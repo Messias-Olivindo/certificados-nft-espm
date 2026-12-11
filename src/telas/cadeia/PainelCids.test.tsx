@@ -15,7 +15,7 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 // A TelaMetadado (que hospedava o painel) saiu no T-08: o campo da arte mora aqui, como no módulo Emitir.
-function Painel({ onLiberado }: { onLiberado: (a: string, j: string) => void }) {
+function Painel({ onLiberado }: { onLiberado: (a: string, j: string, porCaixa: boolean) => void }) {
   const [arte, setArte] = useState(ARTE_A);
   return <PainelCids cidArte={arte} setCidArte={setArte} mostrarCampoArte rotuloContinuar="Continuar: emitir certificados" onLiberado={onLiberado} />;
 }
@@ -44,7 +44,29 @@ it('trocar a arte depois de conferir apaga a conferência, desmarca a caixa e es
 it('Continuar entrega o par conferido', async () => {
   const { onLiberado } = await conferirComCaixa();
   fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
-  expect(onLiberado).toHaveBeenCalledWith(ARTE_A, JSON_CID);
+  expect(onLiberado).toHaveBeenCalledWith(ARTE_A, JSON_CID, true); // true = liberado só pela caixa do celular (o site não conferiu)
+});
+
+it('item 5: conferência que libera sozinha chama onLiberado com porCaixa=false', async () => {
+  const { conferirCids } = await import('../../metadado/conferirCids');
+  vi.mocked(conferirCids).mockResolvedValueOnce({ json: 'ok', arte: 'ok', imageBate: true, liberaEmissao: true });
+  const onLiberado = vi.fn();
+  render(<Painel onLiberado={onLiberado} />);
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: JSON_CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  fireEvent.click(await screen.findByRole('button', { name: /Continuar/ }));
+  expect(onLiberado).toHaveBeenCalledWith(ARTE_A, JSON_CID, false);
+});
+
+it('item 4: com imageBate=false não há caixa nem "Continuar" (o aviso manda colar o par certo)', async () => {
+  const { conferirCids } = await import('../../metadado/conferirCids');
+  vi.mocked(conferirCids).mockResolvedValueOnce({ json: 'ok', arte: 'ok', imageBate: false, liberaEmissao: false });
+  render(<Painel onLiberado={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: JSON_CID } });
+  fireEvent.click(screen.getByText('Conferir CIDs'));
+  await screen.findByText(/O JSON aponta para outra arte: cole o par certo ou crie de novo/);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Continuar/ })).toBeNull();
 });
 
 it('item 4: o painel tem o "o que é isso? (CID)" e ele abre o texto', () => {

@@ -8,7 +8,7 @@ export const TRAVA_CONFERINDO = 'Conferindo os códigos no IPFS…';
 export const TRAVA_NAO_CONFIRMOU = 'Não deu para confirmar os códigos. Confira de novo ou marque que abriu no celular.';
 
 type Par = { cidArte: string; cidJson: string };
-type Achado = { chave: string; rodada: number; conf?: ConferenciaCids; painel?: boolean; caixa: boolean };
+type Achado = { chave: string; rodada: number; conf?: ConferenciaCids; painel?: boolean; porCaixa?: boolean; caixa: boolean };
 
 // M1-1: Emitir CONFERE SEMPRE. O resultado mora só aqui (estado do componente): `arte.conferida` da Sessão nunca é lido,
 // então nada gravado vale na próxima entrada. Cada montagem do módulo começa "conferindo" e só libera quando o IPFS responde.
@@ -32,17 +32,18 @@ function useConferenciaAoEntrar(arte: Par | undefined) {
   const atual = achado && achado.chave === chave && achado.rodada === rodada ? achado : null;
   const fase = !arte ? 'sem-arte' : !atual ? 'conferindo' : atual.painel ? 'painel' : 'resultado';
   const caixa = atual?.caixa ?? false;
-  const libera = fase === 'painel' || (fase === 'resultado' && (!!atual?.conf?.liberaEmissao || caixa));
+  const caixaVale = caixa && atual?.conf?.imageBate !== false; // JSON de outra arte: a caixa do celular não libera
+  const libera = fase === 'painel' || (fase === 'resultado' && (!!atual?.conf?.liberaEmissao || caixaVale));
   const trava = fase === 'sem-arte' ? TRAVA_SEM_ARTE : fase === 'conferindo' ? TRAVA_CONFERINDO : libera ? undefined : TRAVA_NAO_CONFIRMOU;
 
   return {
-    fase, conf: atual?.conf, caixa, trava,
+    fase, conf: atual?.conf, caixa, trava, porCaixa: !!atual?.porCaixa,
     setCaixa: (v: boolean) => setAchado((a) => (a ? { ...a, caixa: v } : a)),
     conferirDeNovo: () => { liberadoNoPainel.current = null; setAchado(null); setRodada((n) => n + 1); },
-    liberarPeloPainel: (a: string, j: string) => {
+    liberarPeloPainel: (a: string, j: string, porCaixa = false) => {
       const c = `${a}\n${j}`;
       liberadoNoPainel.current = c;
-      setAchado({ chave: c, rodada, painel: true, caixa: false });
+      setAchado({ chave: c, rodada, painel: true, porCaixa, caixa: false });
     },
   };
 }

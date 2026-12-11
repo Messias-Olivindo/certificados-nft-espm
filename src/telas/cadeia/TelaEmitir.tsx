@@ -23,6 +23,17 @@ const ROTULO: Record<StatusEmissao, string> = {
 // Se esta tela desmontar no meio do envio (troca de passo), o envio continua; isto impede um segundo.
 const envioEmCurso = { ativo: false };
 
+// Situação da linha: texto em português; o erro cru (inglês) só dentro de um <details>.
+function Situacao({ r }: { r: ResultadoEmissao }) {
+  const t = r.erro ? traduzirLinha(r.erro) : null;
+  return (
+    <>
+      {ROTULO[r.status]}{t ? `: ${t.texto}` : ''}
+      {t?.cru && <details><summary>detalhe técnico</summary><code>{t.cru}</code></details>}
+    </>
+  );
+}
+
 export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   const contrato = estado.contrato;
   const [texto, setTexto] = useState('');
@@ -92,8 +103,8 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
   function emitir() {
     const conf = cadeia.validarEnderecos(texto, contrato); // revalida na hora do clique
     if (conf.erros.length > 0 || conf.validos.length === 0) return;
-    // base = o que já se sabe dos membros desta lista: uma re-entrega que falha não rebaixa quem já foi emitido
-    void executar(conf.validos, linhas.filter((l) => conf.validos.some((m) => mesmo(m, l.membro))));
+    // base = TODAS as linhas já conhecidas: a entrega mescla, não substitui (quem ficou fora desta lista continua contado no card do início)
+    void executar(conf.validos, linhas);
   }
 
   function confirmarInterrupcao() {
@@ -165,7 +176,7 @@ export function TelaEmitir({ estado, atualizar, travaConferencia }: PropsTela) {
               {linhas.map((r) => (
                 <tr key={r.membro}>
                   <td><code>{r.membro}</code></td>
-                  <td>{ROTULO[r.status]}{r.erro ? `: ${traduzirLinha(r.erro)}` : ''}</td>
+                  <td><Situacao r={r} /></td>
                   <td>{r.txHash ? <a className="cadeia-link" href={cadeia.linkExplorador(r.txHash, 'tx')} target="_blank" rel="noopener noreferrer">ver no Etherscan</a> : '—'}</td>
                 </tr>
               ))}

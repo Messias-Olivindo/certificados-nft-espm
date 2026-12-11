@@ -392,7 +392,8 @@ it('5c: linhas com erro cru da cadeia aparecem em português com próximo passo;
   montar();
   fireEvent.click(botao());
   const tabela = (await screen.findByRole('table')).textContent!;
-  expect(tabela).toContain('o contrato recusou entregar para esta carteira');
+  expect(tabela).toContain('o contrato recusou sem dizer o motivo');
+  expect(tabela).toContain('confira se a carteira conectada é a que publicou o contrato');
   expect(tabela).toContain('a carteira conectada não é a dona deste contrato');
   expect(tabela).toContain('sem SepoliaETH suficiente para pagar a taxa');
   expect(tabela).not.toMatch(/reverted|OwnableUnauthorizedAccount|https:\/\/x\.example/);
@@ -449,4 +450,59 @@ it('6: re-entrega devolvendo "falhou" para A e B também não os rebaixa; um mem
   expect(linhas[0]).toContain('emitido ✓');
   expect(linhas[1]).toContain('emitido ✓');
   expect(linhas[2]).toContain('falhou: recusado');
+});
+
+// ---------- T-10 volta 2 ----------
+const pulado = (membro: Endereco): ResultadoEmissao => ({ membro, status: 'pulado-ja-tem' });
+const emitidos = (p: ReturnType<typeof montar>) => (p.mock.calls.at(-1)![0].resultados as ResultadoEmissao[]).filter((r) => r.status === 'emitido');
+
+it('item 1: re-entregar A e B (a cadeia devolve "pulado") mantém os 2 emitidos, com tokenId e txHash', async () => {
+  m.validar.mockReturnValue(validarOk([A, B]));
+  m.emitir.mockImplementationOnce(async (_c, ms: Endereco[], _u, prog: (r: ResultadoEmissao) => void) => {
+    prog({ membro: ms[0], status: 'emitido', tokenId: 0n, txHash: '0xa' });
+    prog({ membro: ms[1], status: 'emitido', tokenId: 1n, txHash: '0xb' });
+    return [];
+  });
+  const atualizar = montar();
+  fireEvent.click(botao());
+  await resolvido();
+  expect(emitidos(atualizar)).toHaveLength(2);
+  m.emitir.mockImplementationOnce(async (_c, ms: Endereco[], _u, prog: (r: ResultadoEmissao) => void) => { ms.forEach((x) => prog(pulado(x))); return ms.map(pulado); });
+  fireEvent.click(botao());
+  await resolvido();
+  const ultimo = atualizar.mock.calls.at(-1)![0].resultados as ResultadoEmissao[];
+  expect(ultimo.map((r) => r.status)).toEqual(['emitido', 'emitido']); // o card do início conta só "emitido"
+  expect(ultimo.map((r) => [r.tokenId, r.txHash])).toEqual([[0n, '0xa'], [1n, '0xb']]);
+});
+
+it('item 2: entregar A,B e depois só C: a Sessão guarda os 3 (a entrega mescla, não substitui)', async () => {
+  m.emitir.mockImplementation(async (_c, ms: Endereco[], _u, prog: (r: ResultadoEmissao) => void) => {
+    ms.forEach((x, i) => prog({ membro: x, status: 'emitido', tokenId: BigInt(i), txHash: `0x${i}` }));
+    return [];
+  });
+  m.validar.mockReturnValue(validarOk([A, B]));
+  const atualizar = montar();
+  fireEvent.click(botao());
+  await resolvido();
+  expect(emitidos(atualizar)).toHaveLength(2);
+  m.validar.mockReturnValue(validarOk([C]));
+  fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'so c' } });
+  fireEvent.click(botao());
+  await resolvido();
+  const ultimo = atualizar.mock.calls.at(-1)![0].resultados as ResultadoEmissao[];
+  expect(emitidos(atualizar)).toHaveLength(3);
+  expect(ultimo.map((r) => r.membro).sort()).toEqual([A, B, C].sort());
+});
+
+it('item 3: erro cru que não é reconhecido aparece em português; o cru só dentro de um <details> fechado', async () => {
+  m.validar.mockReturnValue(validarOk([A]));
+  m.emitir.mockResolvedValue([{ membro: A, status: 'falhou', erro: 'An internal error was received.' }]);
+  montar();
+  fireEvent.click(botao());
+  const tabela = await screen.findByRole('table');
+  expect(tabela.textContent).toContain('o envio para esta carteira falhou. Próximo passo: tente de novo só os que falharam.');
+  const det = tabela.querySelector('details') as HTMLDetailsElement;
+  expect(det.open).toBe(false);
+  expect(det.textContent).toContain('An internal error was received.');
+  expect(tabela.textContent!.replace(det.textContent!, '')).not.toContain('An internal error');
 });

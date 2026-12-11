@@ -37,10 +37,15 @@ export function ResultadoConferencia({ conf, caixa, setCaixa }: Props) {
         <Aviso tipo="erro">
           <strong>Não deu para confirmar. A emissão fica travada.</strong>
           <p><strong>{AVISO_ERRO}</strong></p>
-          <label>
-            <input type="checkbox" checked={caixa} onChange={(e) => setCaixa(e.target.checked)} />{' '}
-            Abri o JSON e a arte no celular e funcionou
-          </label>
+          {conf.imageBate === false ? (
+            // JSON de outra arte: abrir no celular não conserta; liberar emitiria o certificado com a arte errada para sempre
+            <p><strong>O JSON aponta para outra arte: cole o par certo ou crie de novo.</strong></p>
+          ) : (
+            <label>
+              <input type="checkbox" checked={caixa} onChange={(e) => setCaixa(e.target.checked)} />{' '}
+              Abri o JSON e a arte no celular e funcionou
+            </label>
+          )}
         </Aviso>
       )}
     </div>

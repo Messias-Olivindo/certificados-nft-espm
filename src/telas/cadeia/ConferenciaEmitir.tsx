@@ -25,7 +25,9 @@ export function ConferenciaEmitir({ c, aoLiberarCodigos }: Props) {
         </Aviso>
       )}
       {c.fase === 'conferindo' && <Aviso tipo="info">Conferindo os códigos no IPFS…</Aviso>}
-      {c.fase === 'painel' && <Aviso tipo="ok">Os códigos foram conferidos agora e estão liberados.</Aviso>}
+      {c.fase === 'painel' && (c.porCaixa
+        ? <Aviso tipo="info">Você confirmou que abriu no celular; o site não conseguiu conferir.</Aviso>
+        : <Aviso tipo="ok">Os códigos foram conferidos agora e estão liberados.</Aviso>)}
       {c.fase === 'resultado' && c.conf && <ResultadoConferencia conf={c.conf} caixa={c.caixa} setCaixa={c.setCaixa} />}
       {c.fase !== 'sem-arte' && <p><Botao onClick={c.conferirDeNovo} disabled={c.fase === 'conferindo'}>Conferir de novo</Botao></p>}
       <p>
@@ -37,8 +39,8 @@ export function ConferenciaEmitir({ c, aoLiberarCodigos }: Props) {
           setCidArte={setCidArte}
           mostrarCampoArte
           rotuloContinuar="Continuar: emitir certificados"
-          onLiberado={(a, j) => {
-            c.liberarPeloPainel(a, j);
+          onLiberado={(a, j, porCaixa) => {
+            c.liberarPeloPainel(a, j, porCaixa);
             aoLiberarCodigos(a, j);
             setAberto(false);
           }}

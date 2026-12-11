@@ -96,6 +96,12 @@ describe('conferirCids', () => {
     imagem(true);
     expect(await conferirCids('bafyA', 'bafyJ', G)).toEqual({ json: 'ok', arte: 'ok', imageBate: true, liberaEmissao: true });
   });
+  it('o fetch do JSON vai com cache: no-store (sem cópia velha do navegador) e com signal', async () => {
+    const f = vi.fn(async () => json({ image: 'ipfs://bafyA' }));
+    vi.stubGlobal('fetch', f); imagem(true);
+    await conferirCids('bafyA', 'bafyJ', G);
+    expect(f).toHaveBeenCalledWith('https://g1/ipfs/bafyJ', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }));
+  });
   it('usa o segundo gateway quando o primeiro falha', async () => {
     const f = vi.fn().mockRejectedValueOnce(new TypeError('x')).mockResolvedValueOnce(json({ image: 'ipfs://bafyA' }));
     vi.stubGlobal('fetch', f); imagem(true);

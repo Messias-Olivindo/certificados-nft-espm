@@ -8,11 +8,12 @@ const jaNaBlockchain = (r: ResultadoEmissao) => r.status === 'emitido' || r.stat
 
 // Junta resultados por membro (o novo substitui o antigo, mantendo a posição).
 // Quem já está na blockchain (emitido/pulado) NUNCA volta para pendente/falhou: uma 2ª entrega que falha não apaga o que já foi entregue.
+// E 'pulado-ja-tem' nunca substitui 'emitido' (que guarda txHash e tokenId): re-entregar não rebaixa o card do início.
 export function mesclar(base: ResultadoEmissao[], novos: ResultadoEmissao[]): ResultadoEmissao[] {
   const mapa = new Map(base.map((r) => [r.membro.toLowerCase(), r]));
   for (const r of novos) {
     const antigo = mapa.get(r.membro.toLowerCase());
-    if (antigo && jaNaBlockchain(antigo) && !jaNaBlockchain(r)) continue;
+    if (antigo && jaNaBlockchain(antigo) && (!jaNaBlockchain(r) || antigo.status === 'emitido')) continue;
     mapa.set(r.membro.toLowerCase(), r);
   }
   return [...mapa.values()];
@@ -109,12 +110,17 @@ export function passoSeguinte(causa: Exclude<CausaErro, 'saldo'>, aoPublicar: bo
   return 'olhe a situação de cada carteira na lista abaixo antes de tentar de novo.';
 }
 
-// Texto por linha da tabela: a cadeia manda o motivo cru (inglês, nome de erro, URL). O que não casa passa sem mudar.
-export function traduzirLinha(erro: string): string {
-  if (/OwnableUnauthorizedAccount/.test(erro)) return 'a carteira conectada não é a dona deste contrato. Próximo passo: conecte a carteira que publicou o contrato e tente de novo.';
-  if (causaErro(new Error(erro)) === 'saldo') return 'sem SepoliaETH suficiente para pagar a taxa. Próximo passo: pegue no faucet (veja o aviso acima) e tente de novo.';
-  if (/\breverted\b/i.test(erro)) return 'o contrato recusou entregar para esta carteira. Próximo passo: confira o endereço; se for de um contrato ou conta especial, use a carteira pessoal (MetaMask) do membro.';
-  return erro;
+// Texto por linha da tabela: a cadeia manda o motivo cru (inglês, nome de erro, URL). Reconhecido vira português com próximo passo;
+// o que já está em português passa; o resto vira texto genérico e o cru fica em `cru` (a tela o mostra só dentro de um <details>).
+// shortcut: "já está em português" = tem acento ou começa com não/sem/recusado/envio; texto PT sem acento cai no genérico (e o cru fica no details).
+const PREFIXO_CADEIA = /^(a simulação recusou|não deu para ler o saldo do membro):\s*/i;
+const jaEmPortugues = (t: string) => { const r = t.replace(PREFIXO_CADEIA, ''); return /[áàâãéêíóôõúç]/i.test(r) || /^(não|sem|recusado|envio)\b/i.test(r); };
+export function traduzirLinha(erro: string): { texto: string; cru?: string } {
+  if (/OwnableUnauthorizedAccount/.test(erro)) return { texto: 'a carteira conectada não é a dona deste contrato. Próximo passo: conecte a carteira que publicou o contrato e tente de novo.' };
+  if (causaErro(new Error(erro)) === 'saldo') return { texto: 'sem SepoliaETH suficiente para pagar a taxa. Próximo passo: pegue no faucet (veja o aviso acima) e tente de novo.' };
+  if (/\breverted\b/i.test(erro)) return { texto: 'o contrato recusou sem dizer o motivo. Próximo passo: confira se a carteira conectada é a que publicou o contrato e se o endereço do membro é uma carteira pessoal (MetaMask).' };
+  if (jaEmPortugues(erro)) return { texto: erro };
+  return { texto: 'o envio para esta carteira falhou. Próximo passo: tente de novo só os que falharam.', cru: erro };
 }
 
 export interface ErroTela { texto: string; causa: CausaErro; aoPublicar: boolean; faltaWei?: bigint }

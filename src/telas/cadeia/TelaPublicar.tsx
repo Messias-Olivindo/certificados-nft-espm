@@ -12,6 +12,8 @@ import type { PropsTela } from './props';
 import { CHAVE_EQUIPE } from './rastros';
 import './cadeia.css';
 
+const ESPERAS_ESTIMAR_MS = [300, 1000, 3000];
+
 function lerEquipe(): string {
   try { return localStorage.getItem(CHAVE_EQUIPE) ?? ''; } catch { return ''; }
 }
@@ -39,11 +41,25 @@ export function TelaPublicar({ estado, atualizar }: PropsTela) {
   const publicado = !!contrato && !outro;
 
   const [rodadaSaldo, setRodadaSaldo] = useState(0); // "Conferir meu saldo de novo": refaz a estimativa
+  // Depois de recarregar, a tela abre antes de a Sessão devolver a conta à cadeia (src/sessao/carteira.ts reconfirma de forma assíncrona):
+  // o 1º estimar falha com "Conecte a MetaMask". Refaz quando a conexão muda e tenta de novo algumas vezes, sem tocar em src/cadeia/.
+  const conta = estado.conexao?.conta;
+  const chainId = estado.conexao?.chainId;
   useEffect(() => {
     let vivo = true;
-    cadeia.estimar('publicar').then((c) => { if (vivo) { setCusto(c); setCustoFalhou(false); } }, () => { if (vivo) { setCusto(null); setCustoFalhou(true); } });
-    return () => { vivo = false; };
-  }, [rodadaSaldo]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let n = 0;
+    const estimar = () => cadeia.estimar('publicar').then(
+      (c) => { if (vivo) { setCusto(c); setCustoFalhou(false); } },
+      () => {
+        if (!vivo) return;
+        setCusto(null); setCustoFalhou(true); // o aviso aparece já; some se uma nova tentativa der certo
+        if (n < ESPERAS_ESTIMAR_MS.length) timer = setTimeout(estimar, ESPERAS_ESTIMAR_MS[n++]);
+      },
+    );
+    void estimar();
+    return () => { vivo = false; clearTimeout(timer); };
+  }, [rodadaSaldo, conta, chainId]);
   const semSaldo = !!custo && custo.faltaWei > 0n; // estimativa que falhou não trava (a MetaMask mostra o valor)
 
   function mudarEquipe(v: string) {
