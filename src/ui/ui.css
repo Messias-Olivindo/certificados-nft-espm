@@ -20,8 +20,8 @@ button, .botao {
 button:not(:disabled):hover, .botao:hover { background: rgba(19, 49, 92, .08); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 /* Secundário discreto (ação rara, ex.: limpar a sessão): sem borda, texto sublinhado e menor que o botão principal da tela. */
-.botao.botao-discreto { border-color: transparent; font-size: 14px; font-weight: 400; text-decoration: underline; padding: .125rem .5rem; line-height: 1.25; max-width: 11rem; text-align: center; } /* 176×44 medido: alvo de 44 px, área menor que o "Conectar MetaMask" (188×44) */
-.botao-principal { background: var(--azul); color: #fff; }
+.botao.botao-discreto { border-color: transparent; font-weight: 400; text-decoration: underline; padding: .125rem .5rem; line-height: 1.25; max-width: 11rem; text-align: center; } /* continua com fonte de 16 px e alvo ≥ 44 px; a área fica menor que a do principal (que tem mais padding) */
+.botao-principal { background: var(--azul); color: #fff; padding: .5rem 1.5rem; min-height: 48px; }
 button.botao-principal:not(:disabled):hover, a.botao-principal:hover { background: var(--texto); }
 input:not([type='checkbox']):not([type='radio']), textarea, select {
   font: inherit; font-size: 16px; color: var(--texto); background: #fff;
@@ -73,7 +73,7 @@ label:has(input[type='checkbox']) { font-weight: 400; }
 .ui-campo-ajuda { margin: .25rem 0 0; color: var(--azul); }
 .ui-campo-erro { margin: .25rem 0 0; color: var(--erro); font-weight: 600; }
 .ui-ajuda { display: inline-block; margin: .25rem 0; }
-.ui-ajuda summary { cursor: pointer; color: var(--destaque); text-decoration: underline; display: inline-flex; align-items: center; min-height: 44px; }
+.ui-ajuda summary { cursor: pointer; color: var(--destaque); text-decoration: underline; display: list-item; align-content: center; min-height: 44px; } /* list-item mantém a seta de abrir/fechar */
 .ui-voltar { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
 .ui-ajuda p { margin: .5rem 0 0; background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: .5rem .75rem; max-width: 36rem; }
 .ui-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

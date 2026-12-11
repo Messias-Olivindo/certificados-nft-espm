@@ -122,7 +122,7 @@ it('alvos de toque: "o que é isso?" e "← Início" têm min-height: 44px no CS
   const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
   const regra = (seletor: string) => css.split('\n').find((l) => l.startsWith(`${seletor} {`)) ?? '';
   expect(regra('.ui-ajuda summary')).toMatch(/min-height:\s*44px/);
-  expect(regra('.ui-ajuda summary')).toMatch(/display:\s*inline-flex/);
+  expect(regra('.ui-ajuda summary')).toMatch(/display:\s*list-item/);
   expect(regra('.ui-voltar')).toMatch(/min-height:\s*44px/);
   expect(regra('.ui-voltar')).toMatch(/min-width:\s*44px/);
   render(<MemoryRouter><Modulo titulo="T" faz="f" precisa="p" /></MemoryRouter>);
