@@ -60,6 +60,9 @@ export function Integracao() {
   const outroContrato = !!sessao.contrato && formatoOk && contrato.trim().toLowerCase() !== sessao.contrato.toLowerCase();
   const cidLimpo = cid.trim().replace(/^ipfs:\/\//, '');
   const cidOk = !cidLimpo || CID_VALIDO.test(cidLimpo);
+  // o CID do link também vai para o safeMint do prompt: avisa quando difere do da Sessão (só se ela tiver um e o campo tiver um CID válido)
+  const cidSessao = sessao.arte?.cidJson.trim().replace(/^ipfs:\/\//, '');
+  const outroCid = !!cidSessao && !!cidLimpo && cidOk && cidLimpo !== cidSessao;
   const dados = {
     contrato: contrato.trim() as Endereco,
     chainId: REDE.chainId,
@@ -78,10 +81,11 @@ export function Integracao() {
         ajuda={contrato.trim() ? undefined : 'Você encontra esse endereço no assistente, depois de publicar o contrato.'} />
       {contrato.trim() && !formatoOk && <Aviso tipo="erro">Endereço inválido: use 0x seguido de 40 letras e números.</Aviso>}
       {erroDigitacao && <Aviso tipo="erro">Endereço com erro de digitação, confira.</Aviso>}
-      {outroContrato && (
+      {(outroContrato || outroCid) && (
         <Aviso tipo="info">
-          Este não é o contrato da sua sessão.
-          <p><Botao onClick={() => setContrato(sessao.contrato ?? '')}>Usar o da sessão</Botao></p>
+          {outroContrato && <p>Este não é o contrato da sua sessão.</p>}
+          {outroCid && <p>Este não é o código (CID) do certificado da sua sessão.</p>}
+          <p><Botao onClick={() => { if (outroContrato) setContrato(sessao.contrato ?? ''); if (outroCid) setCid(sessao.arte?.cidJson ?? ''); }}>Usar o da sessão</Botao></p>
         </Aviso>
       )}
 

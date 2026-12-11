@@ -161,3 +161,59 @@ it('sem aviso: Sessão sem contrato, mesmo contrato em outra caixa, endereço in
   expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
   comSessao();
 });
+
+// ---- T-11 volta 2: o CID do link também não troca o da Sessão em silêncio ----
+const CID2 = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354';
+const campoCid = () => screen.getByLabelText(/Código \(CID\)/) as HTMLInputElement;
+const comSessaoCid = (cid?: string) => {
+  localStorage.clear();
+  gravar({ contrato: C as `0x${string}`, ...(cid ? { arte: { cidArte: 'x', cidJson: cid, origem: 'gerada' as const, conferida: true } } : {}) });
+};
+const AVISO_CID = /Este não é o código \(CID\) do certificado da sua sessão/;
+const promptEmitir = () => screen.getAllByLabelText(/^Texto:/)[1].textContent!;
+
+it('mesmo contrato da Sessão e ?cid= de outro: avisa; "Usar o da sessão" restaura o CID e o prompt do safeMint sai com o da Sessão', () => {
+  comSessaoCid(CID);
+  monta(`/integracao?contrato=${C}&cid=${CID2}`);
+  expect(screen.getByText(AVISO_CID)).toBeTruthy();
+  expect(screen.queryByText(/Este não é o contrato da sua sessão/)).toBeNull();
+  expect(promptEmitir()).toContain(`ipfs://${CID2}`);
+  fireEvent.click(screen.getByRole('button', { name: 'Usar o da sessão' }));
+  expect(campoCid().value).toBe(CID);
+  expect(screen.queryByText(AVISO_CID)).toBeNull();
+  expect(promptEmitir()).toContain(`ipfs://${CID}`);
+  expect(promptEmitir()).not.toContain(CID2);
+  comSessao();
+});
+
+it('contrato E CID do link diferentes da Sessão: um aviso, e o botão restaura os dois', () => {
+  comSessaoCid(CID);
+  monta(`/integracao?contrato=${B}&cid=${CID2}`);
+  expect(screen.getByText(/Este não é o contrato da sua sessão\./)).toBeTruthy();
+  expect(screen.getByText(AVISO_CID)).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Usar o da sessão' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Usar o da sessão' }));
+  expect(campoContrato().value).toBe(C);
+  expect(campoCid().value).toBe(CID);
+  const t = promptEmitir();
+  expect(t).toContain(C);
+  expect(t).toContain(`ipfs://${CID}`);
+  expect(t).not.toContain(B);
+  expect(t).not.toContain(CID2);
+  comSessao();
+});
+
+it('sem aviso de CID: Sessão sem cidJson, mesmo CID (com ipfs://), campo vazio ou CID ainda inválido', () => {
+  comSessao(C);
+  monta(`/integracao?contrato=${C}&cid=${CID2}`);
+  expect(screen.queryByText(AVISO_CID)).toBeNull();
+  cleanup();
+  comSessaoCid(CID);
+  monta(`/integracao?contrato=${C}&cid=ipfs://${CID}`);
+  expect(screen.queryByText(AVISO_CID)).toBeNull();
+  fireEvent.change(campoCid(), { target: { value: '' } });
+  expect(screen.queryByText(AVISO_CID)).toBeNull();
+  fireEvent.change(campoCid(), { target: { value: 'bafy' } });
+  expect(screen.queryByText(AVISO_CID)).toBeNull();
+  comSessao();
+});
