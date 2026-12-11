@@ -712,6 +712,79 @@ describe('(4) travar a edição durante o envio (B1)', () => {
   });
 });
 
+describe('(7) trocar a arte desmarca a caixa também para a arte que o aluno não viu (T09-07)', () => {
+  function trocaPendente() {
+    let resolver: (r: typeof ARTE_OK) => void = () => undefined;
+    redesenharMock.mockResolvedValueOnce(ARTE_OK).mockImplementationOnce(() => new Promise((ok) => { resolver = ok; }));
+    return (r = ARTE_OK) => act(async () => { resolver(r); });
+  }
+  const arquivoB = () => new File([new Uint8Array(ASSINATURA['image/jpeg']), 'y'], 'b.jpg', { type: 'image/jpeg' });
+
+  it('durante "Preparando a imagem…" a caixa fica travada; ao fim volta desmarcada, o envio fica bloqueado e só marcar de novo libera', async () => {
+    const terminar = trocaPendente();
+    montar();
+    codigo();
+    await escolherArte();
+    fireEvent.click(caixa());
+    expect(enviar().disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText('Escolha a imagem'), { target: { files: [arquivoB()] } });
+    expect(screen.getByText('Preparando a imagem…')).toBeTruthy();
+    expect(caixa().disabled).toBe(true); // (a)
+    expect(caixa().checked).toBe(false);
+    await terminar();
+    await aguardarPreparo();
+    expect(caixa().disabled).toBe(false);
+    expect(caixa().checked).toBe(false); // (b)
+    expect(enviar().disabled).toBe(true);
+    expect(motivoDoBotao()).toMatch(/Marque a caixa/);
+    fireEvent.submit(enviar().closest('form') as HTMLFormElement);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(caixa());
+    expect(enviar().disabled).toBe(false);
+  });
+
+  it('(b) sozinho: marcação que sobrou durante o preparo é desfeita no fim do carregamento (arte nova e recusa)', async () => {
+    for (const final of [ARTE_OK, { ok: false, erro: 'pesada' } as never]) {
+      cleanup();
+      const terminar = trocaPendente();
+      montar();
+      codigo();
+      await escolherArte();
+      fireEvent.change(screen.getByLabelText('Escolha a imagem'), { target: { files: [arquivoB()] } });
+      // força a marcação que o QA mediu (jsdom marca até caixa desabilitada; o (a) é provado no teste acima pelo disabled)
+      fireEvent.click(caixa());
+      await terminar(final);
+      await aguardarPreparo();
+      expect(caixa().checked).toBe(false);
+    }
+  });
+});
+
+describe('(8) alça desabilitada não arrasta durante o envio (D1)', () => {
+  it('com o POST pendente, pointerDown+pointerMove não movem nem ativam a alça; depois do envio, arrastar volta', async () => {
+    let soltar: (r: Response) => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise<Response>((ok) => { soltar = ok; }));
+    montar();
+    codigo();
+    const caixaPrevia = document.querySelector('.criar-previa-caixa') as HTMLElement;
+    vi.spyOn(caixaPrevia, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 200, right: 400, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    const alca = () => screen.getByRole('button', { name: /^Mover: Emissor, x / });
+    const antes = alca().getAttribute('aria-label');
+    fireEvent.click(enviar());
+    expect(alca().matches(':disabled')).toBe(true);
+    fireEvent.pointerDown(alca(), { pointerId: 1, clientX: 133, clientY: 27 });
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 133, clientY: 27 });
+    expect(alca().getAttribute('aria-label')).toBe(antes);
+    expect(alca().className).not.toContain('criar-alca-ativa');
+    await act(async () => { soltar(json(SUCESSO)); });
+    await screen.findByText(/Pronto!/);
+    fireEvent.pointerDown(alca(), { pointerId: 1, clientX: 133, clientY: 27 });
+    fireEvent.pointerMove(alca(), { pointerId: 1, clientX: 133, clientY: 27 });
+    expect(alca().getAttribute('aria-label')).toBe('Mover: Emissor, x 33%, y 14%');
+    expect(alca().className).toContain('criar-alca-ativa');
+  });
+});
+
 describe('(5) dado pessoal na descrição destaca a descrição (T09-20)', () => {
   const marcados = () => [...document.querySelectorAll('[aria-invalid="true"]')];
   it('e-mail na descrição: aria-invalid, motivo ligado por aria-describedby, nenhum campo da lista marcado, botão travado; tirar o e-mail limpa tudo', () => {

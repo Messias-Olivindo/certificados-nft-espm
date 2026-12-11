@@ -61,6 +61,7 @@ export function Previa({ previa, campos, selecionado, onSelecionar, onMover }: P
               onFocus={() => onSelecionar(c.id)}
               onKeyDown={(e) => aoTeclar(c, e)}
               onPointerDown={(e) => {
+                if (e.currentTarget.matches(':disabled')) return; // o Chrome entrega ponteiro a botão desabilitado (envio em curso)
                 onSelecionar(c.id);
                 arrastando.current = c.id;
                 try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* sem captura, o movimento segue pela alça */ }
