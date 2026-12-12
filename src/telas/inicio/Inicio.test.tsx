@@ -55,8 +55,17 @@ it('só conectada: Publicar pede só o contrato', () => {
 
 it('com arte: Criar feito; Emitir ainda pede carteira e contrato, não a arte', () => {
   montar({ arte: ARTE });
-  expect(estadoDe('Criar o certificado')).toBe('✓ Feito');
+  expect(estadoDe('Criar o certificado')).toBe('✓ Feito · arte colada'); // sem campos na Sessão (F7v1 P1-3)
   expect(estadoDe('Entregar aos membros')).toBe('Falta: conectar a carteira e publicar o contrato');
+});
+
+it('F7v1 P1-3: o card Criar diz de quem é a arte (título dos campos da Sessão); arte colada não herda o título de campos velhos', () => {
+  const titulo = { id: 'titulo', rotulo: 'Título', valor: 'Equipe A', naImagem: true, x: 50, y: 28, tamanho: 'G', cor: 'escura' } as const;
+  montar({ arte: ARTE, campos: [titulo] });
+  expect(estadoDe('Criar o certificado')).toBe('✓ Feito · Equipe A');
+  cleanup(); limparSessao();
+  montar({ arte: { ...ARTE, origem: 'colada' }, campos: [titulo] });
+  expect(estadoDe('Criar o certificado')).toBe('✓ Feito · arte colada');
 });
 
 it('arte ainda não conferida (gerada): Emitir pede conferir a arte', () => {

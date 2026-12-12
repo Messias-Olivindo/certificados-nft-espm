@@ -27,13 +27,15 @@ export interface Metadado {
   name: string; description: string; image: string;
   attributes: { trait_type: 'Emissor' | 'Data' | 'Identificador' | 'Transferível'; value: string }[];
 }
-export type EstadoGateway = 'ok' | 'falhou' | 'bloqueado';  // bloqueado = nenhum gateway respondeu (firewall)
+export type EstadoGateway = 'ok' | 'falhou' | 'bloqueado';  // bloqueado = nenhum gateway respondeu, nem ao CID de controle (firewall); F7v1 H1
 export interface ConferenciaCids {
   json: EstadoGateway;
   arte: EstadoGateway;
   imageBate: boolean | null;  // JSON.image === "ipfs://<cidArte>" (null se o JSON não abriu)
-  liberaEmissao: boolean;     // true só se json=ok, arte=ok e imageBate; senão exige confirmacaoManual
+  nome: string | null;        // F7v1 P1: name do JSON lido nesta conferência (null se o JSON não abriu ou name não é texto)
+  liberaEmissao: boolean;     // true só se json=ok, arte=ok, imageBate e cidArte≠cidJson; senão exige confirmacaoManual
 }
+// F7v1 H1: a confirmação manual (caixa "abri no celular") só existe com json='bloqueado' e cidArte≠cidJson. Com json/arte='falhou' a rede respondeu: trava sem caixa.
 
 // ---------- cadeia (telas 1, 3, 4, 5, 6) ----------
 export interface Conexao { conta: Endereco; chainId: number; saldoWei: bigint }

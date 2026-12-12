@@ -4,6 +4,7 @@ import type { ConferenciaCids, EstadoGateway } from '../contracts/tipos';
 const TIMEOUT_MS = 8000;
 const MAX_JSON = 200 * 1024;
 const MAX_GATEWAYS = 3;
+const CID_CONTROLE = 'bafkqaaa'; // CID embutido (vazio): os gateways o servem sem buscar na rede IPFS; só prova que a rede alcança o gateway
 
 type Achado = { estado: EstadoGateway; json?: unknown };
 
@@ -34,6 +35,23 @@ async function abrirJson(cid: string, gateways: string[]): Promise<Achado> {
   return { estado: respondeu ? 'falhou' : 'bloqueado' };
 }
 
+// Alguma resposta HTTP (qualquer status, inclusive redirecionamento opaco) = a rede alcança o gateway. Só exceção/timeout em todos = rede bloqueada.
+async function redeAlcanca(gateways: string[]): Promise<boolean> {
+  const tenta = async (g: string) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    try {
+      await fetch(g + CID_CONTROLE, { signal: ctl.signal, cache: 'no-store', redirect: 'manual' });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return (await Promise.all(gateways.map(tenta))).some(Boolean);
+}
+
 // <img> sem CORS: só onload/onerror. Nunca fetch.
 function carregarImagem(url: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -61,10 +79,16 @@ export async function conferirCids(
   gateways: string[] = REDE.gatewaysIpfs,
 ): Promise<ConferenciaCids> {
   const lista = gateways.slice(0, MAX_GATEWAYS);
-  if (lista.length === 0) return { json: 'bloqueado', arte: 'bloqueado', imageBate: null, liberaEmissao: false };
-  const [achado, arteOk] = await Promise.all([abrirJson(cidJson, lista), abrirArte(cidArte, lista)]);
+  if (lista.length === 0) return { json: 'bloqueado', arte: 'bloqueado', imageBate: null, nome: null, liberaEmissao: false };
+  // Par igual (F7v1 H1-1): arte e informações são arquivos diferentes; nem vai à rede e nunca oferece a caixa do celular.
+  if (cidArte === cidJson) return { json: 'falhou', arte: 'falhou', imageBate: null, nome: null, liberaEmissao: false };
+  const [achado0, arteOk] = await Promise.all([abrirJson(cidJson, lista), abrirArte(cidArte, lista)]);
+  // F7v1 H1-2: "bloqueado" só com a rede bloqueada de verdade. Erro sem CORS (ex.: 429 de uma pasta) também lança no fetch; o CID de controle desempata.
+  const achado: Achado = achado0.estado === 'bloqueado' && (await redeAlcanca(lista)) ? { estado: 'falhou' } : achado0;
   // <img> não distingue "bloqueado" de "não é imagem": só vale bloqueado se o JSON também não saiu da rede.
   const arte: EstadoGateway = arteOk ? 'ok' : achado.estado === 'bloqueado' ? 'bloqueado' : 'falhou';
   const imageBate = achado.estado === 'ok' ? (achado.json as { image?: unknown }).image === `ipfs://${cidArte}` : null;
-  return { json: achado.estado, arte, imageBate, liberaEmissao: achado.estado === 'ok' && arte === 'ok' && imageBate === true };
+  const name = achado.estado === 'ok' ? (achado.json as { name?: unknown }).name : undefined;
+  const nome = typeof name === 'string' && name.trim() ? name : null;
+  return { json: achado.estado, arte, imageBate, nome, liberaEmissao: achado.estado === 'ok' && arte === 'ok' && imageBate === true };
 }

@@ -94,7 +94,7 @@ describe('conferirCids', () => {
   it('json ok, arte ok, image bate → libera', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json({ image: 'ipfs://bafyA' })));
     imagem(true);
-    expect(await conferirCids('bafyA', 'bafyJ', G)).toEqual({ json: 'ok', arte: 'ok', imageBate: true, liberaEmissao: true });
+    expect(await conferirCids('bafyA', 'bafyJ', G)).toEqual({ json: 'ok', arte: 'ok', imageBate: true, nome: null, liberaEmissao: true });
   });
   it('o fetch do JSON vai com cache: no-store (sem cópia velha do navegador) e com signal', async () => {
     const f = vi.fn(async () => json({ image: 'ipfs://bafyA' }));
@@ -117,7 +117,7 @@ describe('conferirCids', () => {
   it('todos os gateways com erro de rede → bloqueado', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     imagem(false);
-    expect(await conferirCids('bafyA', 'bafyJ', G)).toEqual({ json: 'bloqueado', arte: 'bloqueado', imageBate: null, liberaEmissao: false });
+    expect(await conferirCids('bafyA', 'bafyJ', G)).toEqual({ json: 'bloqueado', arte: 'bloqueado', imageBate: null, nome: null, liberaEmissao: false });
   });
   it('lista vazia → bloqueado, sem chamar fetch', async () => {
     const f = vi.fn(); vi.stubGlobal('fetch', f);
@@ -162,7 +162,7 @@ describe('conferirCids com os gateways da rede (429 e ordem)', () => {
   it.each([429, 500, 503])('JSON: gateway que devolve %i passa para o próximo e, se ele serve, libera', async (status) => {
     const f = vi.fn().mockResolvedValueOnce(ocupado(status)).mockResolvedValueOnce(JSON_OK());
     vi.stubGlobal('fetch', f); imagens(() => true);
-    expect(await conferirCids('bafyA', 'bafyJ')).toEqual({ json: 'ok', arte: 'ok', imageBate: true, liberaEmissao: true });
+    expect(await conferirCids('bafyA', 'bafyJ')).toEqual({ json: 'ok', arte: 'ok', imageBate: true, nome: null, liberaEmissao: true });
     expect(f.mock.calls.map((c) => c[0])).toEqual([REDE.gatewaysIpfs[0] + 'bafyJ', REDE.gatewaysIpfs[1] + 'bafyJ']);
   });
   it('JSON: 429 nos dois primeiros e o terceiro serve: tentou os 3, em ordem', async () => {
@@ -175,7 +175,7 @@ describe('conferirCids com os gateways da rede (429 e ordem)', () => {
     const f = vi.fn(async () => ocupado());
     vi.stubGlobal('fetch', f); imagens(() => false);
     const r = await conferirCids('bafyA', 'bafyJ');
-    expect(r).toEqual({ json: 'falhou', arte: 'falhou', imageBate: null, liberaEmissao: false });
+    expect(r).toEqual({ json: 'falhou', arte: 'falhou', imageBate: null, nome: null, liberaEmissao: false });
     expect(f).toHaveBeenCalledTimes(3);
   });
   it('429 só no JSON e a arte abre: json falhou, arte ok, não libera', async () => {
@@ -203,5 +203,66 @@ describe('conferirCids com os gateways da rede (429 e ordem)', () => {
     await conferirCids('bafyA', 'bafyJ');
     expect(urls).toHaveLength(1); // o 1º serviu: não pergunta aos outros
     expect(urls[0].startsWith(REDE.gatewaysIpfs[0] + 'bafyA')).toBe(true);
+  });
+});
+
+// F7v1 P1-1 (nome) e H1-1/H1-2 (par igual; CID de controle)
+describe('conferirCids F7v1', () => {
+  const G = ['https://g1/ipfs/', 'https://g2/ipfs/'];
+  const resp = (o: unknown, init: ResponseInit = {}) => new Response(JSON.stringify(o), init);
+  const imagem = (ok: boolean) => vi.stubGlobal('Image', class {
+    onload?: () => void; onerror?: () => void;
+    set src(_: string) { queueMicrotask(() => (ok ? this.onload?.() : this.onerror?.())); }
+  });
+  const chamadasAoControle = (f: ReturnType<typeof vi.fn>) => f.mock.calls.filter((c) => String(c[0]).endsWith('bafkqaaa'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('P1-1: nome = o name do JSON; sem name, ou name que não é texto, ou vazio → null', async () => {
+    imagem(true);
+    for (const [corpo, esperado] of [[{ name: 'Equipe A', image: 'ipfs://bafyA' }, 'Equipe A'], [{ image: 'ipfs://bafyA' }, null], [{ name: 7, image: 'ipfs://bafyA' }, null], [{ name: '  ', image: 'ipfs://bafyA' }, null]] as const) {
+      vi.stubGlobal('fetch', vi.fn(async () => resp(corpo)));
+      expect((await conferirCids('bafyA', 'bafyJ', G)).nome, JSON.stringify(corpo)).toBe(esperado);
+    }
+  });
+  it('P1-1: JSON que não abriu → nome null', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 }))); imagem(true);
+    expect((await conferirCids('bafyA', 'bafyJ', G)).nome).toBeNull();
+  });
+  it('H1-1: o mesmo CID nos dois campos → falhou, não libera e 0 chamadas de rede (fetch e imagem)', async () => {
+    const f = vi.fn(); vi.stubGlobal('fetch', f);
+    const img = vi.fn(); vi.stubGlobal('Image', class { constructor() { img(); } });
+    expect(await conferirCids('bafyX', 'bafyX', G)).toEqual({ json: 'falhou', arte: 'falhou', imageBate: null, nome: null, liberaEmissao: false });
+    expect(f).not.toHaveBeenCalled();
+    expect(img).not.toHaveBeenCalled();
+  });
+  it('H1-2: o fetch do CID lança (pasta sem CORS) mas o controle responde 429 → "falhou", não "bloqueado"', async () => {
+    const f = vi.fn(async (u: string) => { if (u.endsWith('bafkqaaa')) return new Response('', { status: 429 }); throw new TypeError('Failed to fetch'); });
+    vi.stubGlobal('fetch', f); imagem(false);
+    expect(await conferirCids('bafyA', 'bafyJ', G)).toMatchObject({ json: 'falhou', arte: 'falhou', liberaEmissao: false });
+    expect(chamadasAoControle(f)).toHaveLength(G.length); // testa o controle nos mesmos gateways
+    expect(chamadasAoControle(f)[0][1]).toMatchObject({ redirect: 'manual', cache: 'no-store' });
+  });
+  it('H1-2: redirecionamento opaco no controle também prova a rede', async () => {
+    const opaco = { type: 'opaqueredirect', status: 0 } as Response;
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => { if (u.endsWith('bafkqaaa')) return opaco; throw new TypeError('x'); })); imagem(false);
+    expect((await conferirCids('bafyA', 'bafyJ', G)).json).toBe('falhou');
+  });
+  it('H1-2: nem o controle responde (todos lançam) → "bloqueado"', async () => {
+    const f = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    vi.stubGlobal('fetch', f); imagem(false);
+    expect(await conferirCids('bafyA', 'bafyJ', G)).toMatchObject({ json: 'bloqueado', arte: 'bloqueado', liberaEmissao: false });
+    expect(chamadasAoControle(f)).toHaveLength(G.length);
+  });
+  it('H1-2: arquivo ok → o controle não é pedido (0 chamadas a bafkqaaa)', async () => {
+    const f = vi.fn(async () => resp({ name: 'x', image: 'ipfs://bafyA' }));
+    vi.stubGlobal('fetch', f); imagem(true);
+    await conferirCids('bafyA', 'bafyJ', G);
+    expect(chamadasAoControle(f)).toHaveLength(0);
+  });
+  it('H1-2: gateway que respondeu (429) → o controle não é pedido', async () => {
+    const f = vi.fn(async () => new Response('', { status: 429 }));
+    vi.stubGlobal('fetch', f); imagem(false);
+    await conferirCids('bafyA', 'bafyJ', G);
+    expect(chamadasAoControle(f)).toHaveLength(0);
   });
 });
