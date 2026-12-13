@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { Sessao } from '../../contracts/sessao';
 import { abreviar } from '../../metadado/formato';
 import { Conectar } from '../../sessao/Conectar';
+import { tituloDaArte } from '../../sessao/tituloDaArte';
 import { usarSessao } from '../../sessao/usarSessao';
 import { Card } from '../../ui/Card';
 import { MODULOS } from './modulos';
@@ -16,7 +17,7 @@ function estados(s: Sessao): Record<keyof typeof MODULOS, { rota: string; falta:
   const emitido = nEmitidos > 0;
   const params = s.contrato ? new URLSearchParams({ contrato: s.contrato, ...(s.arte?.cidJson ? { cid: s.arte.cidJson } : {}) }) : null;
   return {
-    criar: { rota: MODULOS.criar.rota, falta: falta([!s.arte && 'criar a arte e as informações']) },
+    criar: { rota: MODULOS.criar.rota, detalhe: s.arte && tituloDaArte(s), falta: falta([!s.arte && 'criar a arte e as informações']) },
     publicar: { rota: MODULOS.publicar.rota, detalhe: s.contrato && `contrato ${abreviar(s.contrato)}`, falta: falta([!s.contrato && !s.conexao && 'conectar a carteira', !s.contrato && 'publicar o contrato']) },
     emitir: {
       rota: MODULOS.emitir.rota,

@@ -132,3 +132,59 @@ it('falhou: sem aviso ok', async () => {
   await clicar();
   expect(screen.queryByText(/^Conectado:/)).toBeNull();
 });
+
+// ---- F7v1 P1-4: trocar de carteira pergunta pela arte guardada (nada é apagado sem o clique) ----
+const CONTRATO = '0x7a3F000000000000000000000000000000009c21';
+const TITULO = { id: 'titulo', rotulo: 'Título', valor: 'Equipe A', naImagem: true, x: 50, y: 28, tamanho: 'G', cor: 'escura' } as const;
+const ARTE_A = { cidArte: 'bafyArteA', cidJson: 'bafyJsonA', origem: 'gerada', conferida: false } as const;
+async function conectarComContratoDeOutra(sessao: Parameters<typeof gravar>[0]) {
+  cadeia.checarContrato.mockResolvedValue({ ok: false, reconhecido: true, motivo: 'dono é outro' });
+  gravar({ contrato: CONTRATO, ...sessao });
+  render(<Conectar />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText('O contrato guardado neste navegador não é desta carteira e foi descartado.');
+}
+
+it('P1-4: contrato de outra carteira descartado + arte na Sessão: pergunta com o título e 2 botões; nada é apagado ainda', async () => {
+  await conectarComContratoDeOutra({ arte: ARTE_A, campos: [TITULO] });
+  expect(screen.getByText('A arte guardada (Equipe A) pode ser de outra equipe. É da sua?')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'É nossa, manter' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Não é, descartar a arte' })).toBeTruthy();
+  expect(lerSessao().arte).toEqual(ARTE_A);
+  expect(lerSessao().campos).toHaveLength(1);
+});
+
+it('P1-4: "Não é, descartar a arte" apaga arte e campos da Sessão e a pergunta some', async () => {
+  await conectarComContratoDeOutra({ arte: ARTE_A, campos: [TITULO] });
+  fireEvent.click(screen.getByRole('button', { name: 'Não é, descartar a arte' }));
+  expect(lerSessao().arte).toBeUndefined();
+  expect(lerSessao().campos).toBeUndefined();
+  expect(screen.queryByText(/pode ser de outra equipe/)).toBeNull();
+});
+
+it('P1-4: "É nossa, manter" deixa arte e campos iguais e a pergunta some', async () => {
+  await conectarComContratoDeOutra({ arte: ARTE_A, campos: [TITULO] });
+  fireEvent.click(screen.getByRole('button', { name: 'É nossa, manter' }));
+  expect(lerSessao().arte).toEqual(ARTE_A);
+  expect(lerSessao().campos).toHaveLength(1);
+  expect(screen.queryByText(/pode ser de outra equipe/)).toBeNull();
+});
+
+it('P1-4: arte colada (sem campos) pergunta como "arte colada"; sem arte, só o aviso de hoje, sem pergunta', async () => {
+  await conectarComContratoDeOutra({ arte: { ...ARTE_A, origem: 'colada' } });
+  expect(screen.getByText('A arte guardada (arte colada) pode ser de outra equipe. É da sua?')).toBeTruthy();
+  cleanup(); limparSessao();
+  await conectarComContratoDeOutra({});
+  expect(screen.queryByText(/pode ser de outra equipe/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /descartar a arte/ })).toBeNull();
+});
+
+it('P1-4: contrato da mesma carteira (ok) não pergunta nada e guarda a arte', async () => {
+  cadeia.checarContrato.mockResolvedValue({ ok: true, reconhecido: true });
+  gravar({ contrato: CONTRATO, arte: ARTE_A, campos: [TITULO] });
+  render(<Conectar />);
+  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  await screen.findByText('Conectar de novo');
+  expect(screen.queryByText(/pode ser de outra equipe/)).toBeNull();
+  expect(lerSessao().arte).toEqual(ARTE_A);
+});
