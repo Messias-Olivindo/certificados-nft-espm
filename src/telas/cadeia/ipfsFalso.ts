@@ -4,6 +4,7 @@ import { vi } from 'vitest';
 export interface IpfsFalso {
   json: 'ok' | '404' | '429' | 'rede' | 'pendente'; // pendente = nunca responde (para ver o "conferindo")
   image?: string;                                  // valor do campo image do JSON quando json='ok'
+  nome?: string;                                   // valor do campo name do JSON quando json='ok'
   arte: boolean;                                   // a <img> da arte carrega?
 }
 
@@ -15,7 +16,7 @@ export function simularIpfs(o: IpfsFalso, cacheNavegador?: Set<string>) {
     if (o.json === 'pendente') return new Promise<Response>(() => {});
     if (o.json === '404') return new Response('', { status: 404 });
     if (o.json === '429') return new Response('', { status: 429 });
-    return new Response(JSON.stringify({ image: o.image }), { status: 200 });
+    return new Response(JSON.stringify({ name: o.nome, image: o.image }), { status: 200 });
   });
   const imagens: string[] = [];
   vi.stubGlobal('fetch', buscar);

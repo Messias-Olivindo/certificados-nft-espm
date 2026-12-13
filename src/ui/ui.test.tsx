@@ -82,7 +82,19 @@ it('PainelSessao: vazio, depois com carteira, contrato (link do explorador) e ar
   render(<PainelSessao />);
   expect(screen.getByText('0xAAAA…0001')).toBeTruthy();
   expect(screen.getByRole('link', { name: '0x7a3F…9c21' }).getAttribute('href')).toBe(`https://sepolia.etherscan.io/address/${CONTRATO}`);
-  expect(screen.getByText('✓')).toBeTruthy();
+  expect(screen.getByText('arte colada')).toBeTruthy(); // sem campos na Sessão (F7v1 P1-3)
+});
+
+it('PainelSessao (F7v1 P1-3): a arte mostra o título da equipe que a criou; arte colada, mesmo com campos velhos, diz "arte colada"', () => {
+  const titulo = { id: 'titulo', rotulo: 'Título', valor: 'Equipe A', naImagem: true, x: 50, y: 28, tamanho: 'G', cor: 'escura' } as const;
+  gravar({ arte: { cidArte: 'a', cidJson: 'j', origem: 'gerada', conferida: false }, campos: [titulo] });
+  render(<PainelSessao />);
+  expect(screen.getByText('Equipe A')).toBeTruthy();
+  expect(screen.queryByText('✓')).toBeNull();
+  cleanup();
+  gravar({ arte: { cidArte: 'a', cidJson: 'j', origem: 'colada', conferida: true }, campos: [titulo] }); // campos de outra arte não descrevem a colada
+  render(<PainelSessao />);
+  expect(screen.getByText('arte colada')).toBeTruthy();
 });
 
 it('PainelSessao: "Limpar a sessão deste computador" apaga a chave e diz que limpou', () => {

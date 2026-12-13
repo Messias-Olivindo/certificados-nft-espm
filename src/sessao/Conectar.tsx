@@ -10,6 +10,7 @@ import { Aviso } from '../ui/Aviso';
 import { Botao } from '../ui/Botao';
 import { gravar, gravarContrato, lerSessao } from './armazenamento';
 import { limparCarteiraMudou, usarCarteiraMudou } from './carteira';
+import { tituloDaArte } from './tituloDaArte';
 import { usarSessao } from './usarSessao';
 
 // Conectar a carteira dentro de qualquer módulo. Lê e grava a Sessao direto.
@@ -19,6 +20,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
   const titulo = useId();
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [arteDuvida, setArteDuvida] = useState<string | null>(null); // F7v1 P1-4: título da arte guardada que pode ser de outra equipe
   const [conectado, setConectado] = useState<Endereco | null>(null);
   const [custo, setCusto] = useState<Custo | null>(null);
   const [contratos, setContratos] = useState<Endereco[]>([]);
@@ -27,7 +29,7 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
 
   async function conectar() {
     const minha = ++seq.current;
-    setErro(null); setAviso(null); setConectado(null); setOcupado(true); setCusto(null); setContratos([]);
+    setErro(null); setAviso(null); setArteDuvida(null); setConectado(null); setOcupado(true); setCusto(null); setContratos([]);
     try {
       const c = await cadeia.conectar();
       if (minha !== seq.current) return;
@@ -46,6 +48,8 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
         if (v && !v.ok) {
           gravar({ contrato: undefined, resultados: [] });
           setAviso('O contrato guardado neste navegador não é desta carteira e foi descartado.');
+          const sessao = lerSessao();
+          if (sessao.arte) setArteDuvida(tituloDaArte(sessao)); // a arte e o título podem ser de outra equipe: pergunta, não apaga sozinho
         }
       }
       let estimativa: Custo;
@@ -85,6 +89,13 @@ export function Conectar({ onContrato }: { onContrato?: (c: Endereco) => void })
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
       {conectado && <Aviso tipo="ok">Conectado: conta {abreviar(conectado)} na rede {REDE.nome}.</Aviso>}
       {aviso && <Aviso tipo="info">{aviso}</Aviso>}
+      {arteDuvida !== null && (
+        <Aviso tipo="info">
+          <p>A arte guardada ({arteDuvida}) pode ser de outra equipe. É da sua?</p>
+          <Botao onClick={() => setArteDuvida(null)}>É nossa, manter</Botao>{' '}
+          <Botao onClick={() => { gravar({ arte: undefined, campos: undefined }); setArteDuvida(null); }}>Não é, descartar a arte</Botao>
+        </Aviso>
+      )}
       {conexao && (
         <dl>
           <dt>Conta</dt><dd><code title={conexao.conta}>{abreviar(conexao.conta)}</code></dd>
