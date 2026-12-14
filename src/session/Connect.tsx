@@ -89,8 +89,7 @@ export function Connect({ onContrato: onContract }: { onContrato?: (c: Address) 
   return (
     <section aria-labelledby={title}>
       <h2 id={title}>Conectar a carteira</h2>
-      <p>Use a MetaMask na rede {NETWORK.nome}. É uma rede de testes: o dinheiro não vale nada.</p>
-      <TermHelp termo="metamask" /> <TermHelp termo="sepolia" />
+      <p>Use a <TermHelp termo="metamask" label="MetaMask" /> na rede <TermHelp termo="sepolia" label={NETWORK.nome} />. É uma rede de testes: o dinheiro não vale nada.</p>
       {walletChanged && <Notice type="info">Sua carteira ou rede mudou. Conecte de novo.</Notice>}
       <p>
         <Button variant={connection ? 'secundario' : 'principal'} onClick={connect} disabled={busy}>

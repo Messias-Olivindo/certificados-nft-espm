@@ -241,14 +241,14 @@ it('item 1: a trava que chega no meio (conferindo → libera) destrava sem remon
   expect(button().disabled).toBe(false);
 });
 
-it('item 4: o campo do CID do JSON tem o "o que é isso? (CID)" e ele abre o texto', () => {
+it('item 4: o campo do CID do JSON tem o botão "O que é um CID?" e ele abre o cartão', () => {
   m.validar.mockReturnValue(validateOk([A]));
   build();
-  const summary = screen.getByText(/o que é isso\?/);
-  expect(summary.textContent).toContain('(CID)');
-  fireEvent.click(summary);
-  expect((summary.closest('details') as HTMLDetailsElement).open).toBe(true);
-  expect(screen.getByText(/endereço de um arquivo guardado na internet/)).toBeTruthy();
+  const button = screen.getByRole('button', { name: 'O que é um CID?' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('note').textContent).toMatch(/endereço de um arquivo guardado na internet/);
 });
 
 it('item 7: o principal é "Entregar aos membros" com a contagem; o "tentar de novo" é secundário; só 1 principal', () => {
@@ -263,7 +263,7 @@ it('item 7: o principal é "Entregar aos membros" com a contagem; o "tentar de n
   expect(screen.getByRole('button', { name: 'Entregar a 1 membro' })).toBeTruthy();
   expect(screen.getByRole('button', { name: /Tentar de novo só os que falharam/ }).className).not.toContain('botao-principal');
   expect(container.querySelectorAll('.botao-principal')).toHaveLength(1);
-  expect([...container.querySelectorAll('button')].every((b) => b.classList.contains('botao'))).toBe(true); // nenhum <button> cru: todos vêm do Botao
+  expect([...container.querySelectorAll('button:not(.ui-ajuda-btn)')].every((b) => b.classList.contains('botao'))).toBe(true); // nenhum <button> cru: todos vêm do Botao
 });
 
 it('item 7: recusa na MetaMask → "Próximo passo" manda clicar de novo', async () => {
