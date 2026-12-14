@@ -26,9 +26,10 @@ const TERMS = {
 let closeOpen: (() => void) | null = null; // só um cartão aberto por vez
 
 // `label`: o termo já está na frase e o "?" fica colado a ele (nome acessível "O que é <termo>?").
-// Sem `label`: o botão fica solto e o texto visível é a pergunta ("O que é um contrato?").
-export function TermHelp({ termo: term, label }: { termo: keyof typeof TERMS; label?: string }) {
-  const { nome: name, texto: text, pergunta: ask } = TERMS[term];
+// Sem `label`: o botão fica solto e o texto visível é a pergunta ("O que é um contrato?"); `pergunta` troca esse texto.
+export function TermHelp({ termo: term, label, pergunta }: { termo: keyof typeof TERMS; label?: string; pergunta?: string }) {
+  const { nome: name, texto: text, pergunta: defaultAsk } = TERMS[term];
+  const ask = pergunta ?? defaultAsk;
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLSpanElement>(null);

@@ -112,6 +112,7 @@ export function IssueScreen({ state, update, lockVerification }: ScreenProps) {
   // "Entregar agora": revalida de novo; se a lista mudou desde o clique, não entrega: fecha a folha e a tela mostra o estado atual.
   function confirmDelivery() {
     if (!confirming) return;
+    if (blocked || lockVerification) { setConfirming(null); return; } // a tela travou com a folha aberta (outra aba, envio interrompido): não entrega
     const now = confirming.kind === 'issue' ? chain.validarEnderecos(text, contract) : { validos: failed, erros: [] };
     const unchanged = now.erros.length === 0 && now.validos.length === confirming.targets.length && now.validos.every((a, i) => same(a, confirming.targets[i]));
     setConfirming(null);
@@ -160,7 +161,7 @@ export function IssueScreen({ state, update, lockVerification }: ScreenProps) {
         </div>
       )}
       <Field label="CID do JSON deste lote" value={cid} readOnly />
-      <TermHelp termo="cid" />
+      <TermHelp termo="cid" pergunta="O que é este código?" />
       {cid === '' && <Notice type="erro">Ainda não há código do JSON: crie a arte ou use "Já tenho os códigos (CID)".</Notice>}
       {cid !== '' && !cidOk && <Notice type="erro">O código guardado não parece certo (formato inválido). Troque pelo painel "Já tenho os códigos (CID)".</Notice>}
       {cidOk && <p>Endereço gravado em cada certificado: <code>ipfs://{cid}</code>. Depois de emitido, não dá para trocar. Para usar outro código, troque pelo painel "Já tenho os códigos (CID)", que confere antes.</p>}

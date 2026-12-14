@@ -241,10 +241,11 @@ it('item 1: a trava que chega no meio (conferindo → libera) destrava sem remon
   expect(button().disabled).toBe(false);
 });
 
-it('item 4: o campo do CID do JSON tem o botão "O que é um CID?" e ele abre o cartão', () => {
+it('item 4: o campo do CID do JSON tem o botão "O que é este código?" (sem "CID" visível) e ele abre o cartão', () => {
   m.validar.mockReturnValue(validateOk([A]));
   build();
-  const button = screen.getByRole('button', { name: 'O que é um CID?' });
+  expect(screen.queryByRole('button', { name: 'O que é um CID?' })).toBeNull(); // "CID" novo só no kit e no painel "Já tenho os códigos (CID)"
+  const button = screen.getByRole('button', { name: 'O que é este código?' });
   expect(button.getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(button);
   expect(button.getAttribute('aria-expanded')).toBe('true');
@@ -552,7 +553,7 @@ it('folha (d): Esc fecha como "Voltar", 0 chamadas, e o foco volta ao botão que
   build();
   button().focus();
   fireEvent.click(button());
-  expect(document.activeElement).toBe(agree()); // o foco vai para o principal
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Voltar' })); // o foco vai para "Voltar", não para o principal
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
   expect(sheet()).toBeNull();
   expect(m.emitir).not.toHaveBeenCalled();
@@ -659,4 +660,76 @@ it('folha: se a lista mudou entre o clique e "Entregar agora", NÃO entrega e fe
   fireEvent.click(agree());
   await resolved();
   expect(m.emitir).not.toHaveBeenCalled();
+});
+
+// ---------- conserto da revisão do PR #47 ----------
+const ui = (state: typeof base, lock?: string) => <IssueScreen state={state} update={vi.fn()} lockVerification={lock} />;
+const pending = (...ms: Address[]): IssuanceResult[] => ms.map((membro) => ({ membro, status: 'pendente' }));
+
+it('conserto P1 (a): folha aberta e as linhas "pendente" chegam (outra aba): "Entregar agora" fecha a folha e emitir tem 0 chamadas', async () => {
+  m.validar.mockReturnValue(validateOk([A, B]));
+  const { rerender } = render(ui(base));
+  fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'qualquer' } });
+  fireEvent.click(button());
+  expect(sheet()).toBeTruthy();
+  rerender(ui({ ...base, resultados: pending(A, B) }));
+  expect(screen.getByText(/um envio foi interrompido/i)).toBeTruthy();
+  expect(sheet()).toBeTruthy(); // a folha segue aberta: é aqui que o clique entregava em dobro
+  fireEvent.click(agree());
+  await resolved();
+  expect(m.emitir).toHaveBeenCalledTimes(0);
+  expect(sheet()).toBeNull();
+});
+
+it('conserto P1 (b): folha aberta e a verificação trava a tela: "Entregar agora" fecha a folha e emitir tem 0 chamadas', async () => {
+  m.validar.mockReturnValue(validateOk([A, B]));
+  const { rerender } = render(ui(base));
+  fireEvent.change(screen.getByLabelText(/Endereços/), { target: { value: 'qualquer' } });
+  fireEvent.click(button());
+  rerender(ui(base, REASON));
+  expect(sheet()).toBeTruthy();
+  fireEvent.click(agree());
+  await resolved();
+  expect(m.emitir).toHaveBeenCalledTimes(0);
+  expect(sheet()).toBeNull();
+});
+
+it('conserto P1 (c): folha do "Tentar de novo" aberta e chega outra linha "pendente": "Entregar agora" não entrega', async () => {
+  m.validar.mockReturnValue(validateOk([A]));
+  const failedRows: IssuanceResult[] = [{ membro: A, status: 'emitido', tokenId: 0n }, { membro: B, status: 'falhou', erro: 'x' }, { membro: C, status: 'falhou', erro: 'y' }];
+  const { rerender } = render(ui({ ...base, resultados: failedRows }));
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo só os que falharam (2)' }));
+  expect(screen.getByRole('heading', { name: 'Entregar a 2 membros?' })).toBeTruthy();
+  const D = ('0x' + 'd'.repeat(40)) as Address; // outra aba começou a entregar a outro membro: a lista dos que falharam não mudou, mas a tela travou
+  rerender(ui({ ...base, resultados: [...failedRows, ...pending(D)] }));
+  expect(screen.getByRole('button', { name: /Tentar de novo só os que falharam \(2\)/ })).toHaveProperty('disabled', true);
+  fireEvent.click(agree());
+  await resolved();
+  expect(m.emitir).toHaveBeenCalledTimes(0);
+  expect(sheet()).toBeNull();
+});
+
+it('conserto D1: o foco inicial da folha é "Voltar"; Enter/clique no foco fecha a folha com 0 chamadas', () => {
+  m.validar.mockReturnValue(validateOk([A, B]));
+  build();
+  fireEvent.click(button());
+  const focused = document.activeElement as HTMLElement;
+  expect(focused).toBe(screen.getByRole('button', { name: 'Voltar' }));
+  expect(focused).not.toBe(agree());
+  fireEvent.click(focused); // Enter num botão dispara o clique
+  expect(sheet()).toBeNull();
+  expect(m.emitir).not.toHaveBeenCalled();
+});
+
+it('conserto D3: dois disparos no MESMO tick (closure velha, antes de o React atualizar) chamam emitir UMA vez', async () => {
+  m.validar.mockReturnValue(validateOk([A, B]));
+  let end!: () => void;
+  m.emitir.mockImplementation(() => new Promise((r) => { end = () => r([]); }));
+  build();
+  fireEvent.click(button());
+  const confirm = agree();
+  act(() => { confirm.click(); confirm.click(); }); // dentro do act o React só renderiza ao sair: os dois cliques usam a closure velha
+  expect(m.emitir).toHaveBeenCalledTimes(1);
+  await act(async () => end());
+  expect(m.emitir).toHaveBeenCalledTimes(1);
 });

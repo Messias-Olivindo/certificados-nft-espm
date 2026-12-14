@@ -17,7 +17,7 @@ export function ConfirmDelivery({ count, onConfirm, onCancel }: Props) {
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    dialogRef.current?.querySelector<HTMLElement>('.botao-principal')?.focus();
+    dialogRef.current?.querySelector<HTMLElement>('button')?.focus(); // "Voltar": quem aperta Enter sem ler não entrega
     const onEsc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onCancel(); // no documento: vale mesmo com o foco fora dos botões
     document.addEventListener('keydown', onEsc);
     return () => { document.removeEventListener('keydown', onEsc); opener?.focus(); }; // volta ao botão que abriu (se ele estiver desabilitado, o navegador ignora)
