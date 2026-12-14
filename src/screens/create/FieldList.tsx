@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Field as FieldT, ColorText, Size } from '../../contracts/certificate';
 import { LIMITS } from '../../certificate';
 import { Button } from '../../ui/Button';
@@ -17,6 +18,10 @@ interface Props {
 export function FieldList({ fields, idTitle, selected, invalid, lightOnLight, onSelect, onChange }: Props) {
   const change = (id: string, partial: Partial<FieldT>) => onChange(fields.map((c) => (c.id === id ? { ...c, ...partial } : c)));
   const full = !canAdd(fields);
+  // Fechada por padrão (1 linha). Abre ao pedir, ao selecionar e — sozinha — quando tem erro; depois de aberta, fica aberta.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const idError = invalid?.campoId;
+  if (idError !== undefined && !opened.has(idError)) setOpened(new Set(opened).add(idError));
   return (
     <>
       <ul className="criar-campos">
@@ -24,12 +29,18 @@ export function FieldList({ fields, idTitle, selected, invalid, lightOnLight, on
           const title = c.id === idTitle;
           const checked = invalid?.campoId === c.id;
           const classes = ['criar-campo', c.id === selected && 'criar-campo-ativo', checked && 'criar-campo-erro', lightOnLight.has(c.id) && 'criar-campo-atencao'];
+          if (!opened.has(c.id) && c.id !== selected) return (
+            <li key={c.id} className={[...classes, 'criar-campo-resumo'].filter(Boolean).join(' ')}>
+              <span><strong>{c.rotulo}:</strong> {c.valor || '(vazio)'}</span>
+              <Button aria-label={`Editar: ${c.rotulo}`} onClick={() => { setOpened(new Set(opened).add(c.id)); onSelect(c.id); }}>Editar</Button>
+            </li>
+          );
           return (
             <li key={c.id} className={classes.filter(Boolean).join(' ')} role="group" aria-label={`Informação: ${c.rotulo}`} onFocusCapture={() => onSelect(c.id)}>
               {checked && <p className="criar-campo-motivo">{invalid?.texto}</p>}
-              <Field label="Nome" value={c.rotulo} maxLength={LIMITS.rotulo} aria-invalid={checked || undefined} onChange={(e) => change(c.id, { rotulo: e.target.value })} />
+              <Field label="Nome do campo" value={c.rotulo} maxLength={LIMITS.rotulo} aria-invalid={checked || undefined} onChange={(e) => change(c.id, { rotulo: e.target.value })} />
               <Field
-                label="Conteúdo"
+                label="O que aparece no certificado"
                 value={c.valor}
                 maxLength={title ? LIMITS.nome : LIMITS.valor}
                 help={title ? 'O título também é o nome do certificado.' : undefined}
