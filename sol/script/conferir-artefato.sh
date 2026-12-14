@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SOL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-ART="${1:-$SOL_DIR/../src/cadeia/artefato/certificado.json}"
+ART="${1:-$SOL_DIR/../src/chain/artifact/certificate.json}"
 SOLC="${SOLC:-$HOME/Library/Application Support/svm/0.8.34/solc-0.8.34}"
 [ -x "$SOLC" ] || SOLC="$HOME/.svm/0.8.34/solc-0.8.34"
 

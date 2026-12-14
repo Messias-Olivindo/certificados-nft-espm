@@ -8,7 +8,7 @@
 cd sol
 forge soldeer install        # baixa OZ e forge-std para sol/dependencies/ (fora do git)
 forge test                   # testes em test/Certificado.t.sol
-./script/artefato.sh         # gera ../src/cadeia/artefato/certificado.json
+./script/artefato.sh         # gera ../src/chain/artifact/certificate.json
 ./script/conferir-artefato.sh  # recompila o solcInput do artefato; sai 0 se bate, 1 se não
 ```
 
@@ -39,7 +39,7 @@ compilação sem `evmVersion` sai com `"evmVersion":"osaka"`). O critério da ta
 **cancun**; está em `foundry.toml` e no `solcInput`. Quem for verificar no Remix precisa
 escolher EVM `cancun` e otimizador desligado.
 
-## Artefato (`src/cadeia/artefato/certificado.json`)
+## Artefato (`src/chain/artifact/certificate.json`)
 
 - `solcInput` é o standard JSON input completo, com as 21 fontes inline. Chaves no estilo
   do Remix: o contrato é **`contracts/Certificado.sol`** (pasta padrão do workspace do

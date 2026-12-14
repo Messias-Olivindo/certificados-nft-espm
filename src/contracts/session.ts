@@ -1,4 +1,4 @@
-// M1: estado compartilhado entre os módulos. Guardado em localStorage (nada aqui é segredo; M1b-11). EstadoAssistente (src/screens/assistente/estado.ts) continua existindo até o T-10 migrar.
+// M1: estado compartilhado entre os módulos. Guardado em localStorage (nada aqui é segredo; M1b-11). EstadoAssistente (src/screens/chain/state.ts) continua existindo até o T-10 migrar.
 import type { Connection, Address, IssuanceResult } from './types';
 import type { Field } from './certificate';
 export interface Session {
