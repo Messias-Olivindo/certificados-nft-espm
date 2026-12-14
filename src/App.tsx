@@ -1,27 +1,27 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
-import { usarCarteiraViva } from './sessao/carteira';
-import { Criar } from './telas/criar/Criar';
-import { EmitirModulo } from './telas/inicio/EmitirModulo';
-import { Inicio } from './telas/inicio/Inicio';
-import { NaoEncontrada } from './telas/inicio/NaoEncontrada';
-import { ProvaModulo } from './telas/inicio/ProvaModulo';
-import { PublicarModulo } from './telas/inicio/PublicarModulo';
-import { Integracao } from './telas/integracao/Integracao';
-import { PaginaPublica } from './telas/publica/PaginaPublica';
+import { useWalletLive } from './session/wallet';
+import { Create } from './screens/create/Create';
+import { IssueModule } from './screens/home/IssueModule';
+import { Home } from './screens/home/Home';
+import { NotFound } from './screens/home/NotFound';
+import { ProofModule } from './screens/home/ProofModule';
+import { PublishModule } from './screens/home/PublishModule';
+import { Integration } from './screens/integration/Integration';
+import { PublicPage } from './screens/public/PublicPage';
 
 export function App() {
-  const publica = useLocation().pathname.toLowerCase().startsWith('/c/'); // o Router não diferencia caixa: /C/… também é a página pública
-  usarCarteiraViva(!publica); // a página pública (e o embed) não toca na carteira
+  const isPublicPage = useLocation().pathname.toLowerCase().startsWith('/c/'); // o Router não diferencia caixa: /C/… também é a página pública
+  useWalletLive(!isPublicPage); // a página pública (e o embed) não toca na carteira
   return (
     <Routes>
-      <Route path="/" element={<Inicio />} />
-      <Route path="/criar" element={<Criar />} />
-      <Route path="/publicar" element={<PublicarModulo />} />
-      <Route path="/emitir" element={<EmitirModulo />} />
-      <Route path="/prova" element={<ProvaModulo />} />
-      <Route path="/c/:contrato/:id" element={<PaginaPublica />} />
-      <Route path="/integracao" element={<Integracao />} />
-      <Route path="*" element={<NaoEncontrada />} />
+      <Route path="/" element={<Home />} />
+      <Route path="/criar" element={<Create />} />
+      <Route path="/publicar" element={<PublishModule />} />
+      <Route path="/emitir" element={<IssueModule />} />
+      <Route path="/prova" element={<ProofModule />} />
+      <Route path="/c/:contrato/:id" element={<PublicPage />} />
+      <Route path="/integracao" element={<Integration />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
