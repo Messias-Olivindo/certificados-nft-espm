@@ -56,19 +56,27 @@ export function Create() {
   const sent = current?.ok === true;
 
   // UM motivo por vez, o mais importante primeiro.
-  const block: { campoId?: string; texto: string } | null =
-    personal ? { campoId: personal.campoId, texto: personal.motivo }
-    : !rule.ok ? { campoId: rule.campoId ?? (name.trim() === '' ? idTitle : undefined), texto: rule.detalhe }
-    : 'erro' in preview ? { texto: `${preview.erro} Escolha a imagem de novo.` }
+  const block: { campoId?: string; texto: string; alvo?: 'invalido' | 'arquivo' | 'caixa' | 'codigo' } | null =
+    personal ? { campoId: personal.campoId, texto: personal.motivo, alvo: 'invalido' }
+    : !rule.ok ? { campoId: rule.campoId ?? (name.trim() === '' ? idTitle : undefined), texto: rule.detalhe, ...(rule.campoId !== undefined || name.trim() === '' ? { alvo: 'invalido' as const } : {}) }
+    : 'erro' in preview ? { texto: `${preview.erro} Escolha a imagem de novo.`, alvo: 'arquivo' }
     : preparing ? { texto: 'Preparando a imagem…' }
-    : mode === 'arte' && !artwork ? { texto: 'Escolha o arquivo da sua arte.' }
-    : mode === 'arte' && !checkbox ? { texto: 'Marque a caixa: a arte não pode ter nome, RA nem foto de pessoa.' }
-    : !code.trim() ? { texto: 'Digite o código da turma.' }
+    : mode === 'arte' && !artwork ? { texto: 'Escolha o arquivo da sua arte.', alvo: 'arquivo' }
+    : mode === 'arte' && !checkbox ? { texto: 'Marque a caixa: a arte não pode ter nome, RA nem foto de pessoa.', alvo: 'caixa' }
+    : !code.trim() ? { texto: 'Digite o código da turma.', alvo: 'codigo' }
     : sending ? { texto: 'Enviando… aguarde.' }
     : sent ? { texto: 'Já enviado. Mude algo para enviar de novo.' }
     : null;
   const failure = current && !current.ok ? current : null;
   const highlight = block?.campoId !== undefined ? block : failure?.campoId !== undefined ? { campoId: failure.campoId, texto: messageOfError(failure).texto } : null;
+
+  // "Ir ao campo": foco e rolagem até o que impede o envio (campo com erro, arquivo, caixa da arte, código).
+  function goToField() {
+    if (!block?.alvo) return;
+    const target = document.querySelector<HTMLElement>(block.alvo === 'invalido' ? '[aria-invalid="true"]' : `[data-alvo="${block.alvo}"]`);
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }
 
   function chooseMode(newValue: 'modelo' | 'arte') {
     if (newValue === mode) return;
@@ -132,7 +140,7 @@ export function Create() {
       <fieldset className="criar-sem-borda" disabled={sending}>
       <div className="criar-grade">
         <div className="criar-esq">
-          <Card titulo="1. Fundo do certificado">
+          <Card titulo="Fundo do certificado">
             <fieldset className="criar-opcoes">
               <legend>De onde vem o fundo?</legend>
               <label className="criar-opcao">
@@ -151,11 +159,12 @@ export function Create() {
                   type="file"
                   accept="image/png,image/jpeg"
                   help="A imagem é ajustada ao tamanho do certificado; as bordas podem ser cortadas. Ela é refeita aqui no navegador: localização e dados da foto não sobem."
+                  data-alvo="arquivo"
                   onChange={(e) => void onChooseFile(e)}
                 />
                 {errorArtwork && <Notice type="erro">{errorArtwork}</Notice>}
                 <label className="criar-opcao">
-                  <input type="checkbox" checked={checkbox} disabled={preparing} onChange={(e) => setCheckbox(e.target.checked)} />
+                  <input type="checkbox" data-alvo="caixa" checked={checkbox} disabled={preparing} onChange={(e) => setCheckbox(e.target.checked)} />
                   Minha arte não tem nome, RA nem foto de pessoa
                 </label>
               </>
@@ -171,7 +180,7 @@ export function Create() {
         </div>
 
         <div className="criar-dir">
-          <Card titulo="2. Informações do certificado">
+          <Card titulo="Informações do certificado">
             {personal && <Notice type="erro">{personal.motivo}</Notice>}
             <FieldList fields={fields} idTitle={idTitle} selected={selected} invalid={highlight}
               lightOnLight={lightOnLight} onSelect={setSelected} onChange={setFields} />
@@ -179,7 +188,7 @@ export function Create() {
               <label htmlFor="criar-descricao">Descrição</label>
               <textarea
                 id="criar-descricao"
-                rows={3}
+                rows={5}
                 maxLength={LIMITS.descricao}
                 value={description}
                 aria-invalid={personalInDescription || undefined}
@@ -193,16 +202,21 @@ export function Create() {
       </div>
       </fieldset>
 
-      <Card titulo="3. Gerar e enviar">
+      <Card titulo="Gerar e enviar">
         <form onSubmit={onSubmit}>
           <fieldset className="criar-sem-borda" disabled={sending}>
-            <Field label="Código da turma" autoComplete="off" value={code} help="Peça à equipe. O código não fica salvo no navegador." onChange={(e) => setCode(e.target.value)} />
+            <Field label="Código da turma" autoComplete="off" data-alvo="codigo" value={code} help="Peça à equipe. O código não fica salvo no navegador." onChange={(e) => setCode(e.target.value)} />
           </fieldset>
           <Button type="submit" variant="principal" disabled={block !== null} aria-describedby={block ? 'criar-motivo' : undefined}>
             Gerar e enviar ao IPFS
           </Button>
         </form>
-        {block && <p id="criar-motivo" className="criar-motivo">{block.texto}</p>}
+        {block && (
+          <div className="criar-barra">
+            <p id="criar-motivo" className="criar-motivo">{block.texto}</p>
+            {block.alvo && <Button onClick={goToField}>Ir ao campo</Button>}
+          </div>
+        )}
         {msg && <Notice type="erro" nextStep={msg.passo}>{msg.texto}</Notice>}
         {current?.ok ? <Result cidArte={current.cidArte} cidJson={current.cidJson} />
           : session.arte && <SavedCodes cidArte={session.arte.cidArte} cidJson={session.arte.cidJson} />}

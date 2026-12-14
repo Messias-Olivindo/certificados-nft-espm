@@ -1,70 +1,47 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { Session } from '../../contracts/session';
-import { abbreviate } from '../../metadata/format';
-import { Connect } from '../../session/Connect';
-import { titleOfArtwork } from '../../session/titleOfArtwork';
 import { useSession } from '../../session/useSession';
-import { Card } from '../../ui/Card';
 import { MODULES } from './modules';
-
-const join = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}`);
-const missing = (items: (string | false)[]) => items.filter((i): i is string => !!i);
-
-// Estado de cada card vem só da Sessao (nada de consulta à cadeia): rota, faltas (sem faltas = feito) e um detalhe opcional do "Feito".
-function states(s: Session): Record<keyof typeof MODULES, { rota: string; falta: string[]; detalhe?: string }> {
-  const nIssued = s.resultados.filter((r) => r.status === 'emitido').length;
-  const issued = nIssued > 0;
-  const params = s.contrato ? new URLSearchParams({ contrato: s.contrato, ...(s.arte?.cidJson ? { cid: s.arte.cidJson } : {}) }) : null;
-  return {
-    criar: { rota: MODULES.criar.route, detalhe: s.arte && titleOfArtwork(s), falta: missing([!s.arte && 'criar a arte e as informações']) },
-    publicar: { rota: MODULES.publicar.route, detalhe: s.contrato && `contrato ${abbreviate(s.contrato)}`, falta: missing([!s.contrato && !s.conexao && 'conectar a carteira', !s.contrato && 'publicar o contrato']) },
-    emitir: {
-      rota: MODULES.emitir.route,
-      detalhe: `${nIssued} ${nIssued === 1 ? 'emitido' : 'emitidos'}`,
-      falta: issued ? [] : missing([!s.conexao && 'conectar a carteira', !s.contrato && 'publicar o contrato', !s.arte?.conferida && 'conferir a arte']).concat(
-        s.conexao && s.contrato && s.arte?.conferida ? ['emitir os certificados'] : [],
-      ),
-    },
-    prova: { rota: MODULES.prova.route, falta: s.contrato && issued ? [] : missing([!s.contrato && 'publicar o contrato', !issued && 'emitir os certificados']) },
-    integracao: { rota: params ? `${MODULES.integracao.route}?${params}` : MODULES.integracao.route, falta: missing([!s.contrato && 'o endereço do contrato']) },
-  };
-}
+import { STEPS, nextStep, states } from './states';
 
 export function Home() {
   const [session] = useSession();
   const navigate = useNavigate();
+  const nextId = useId();
   // Espaço não ativa <a>; Enter já ativa (não tratar: duplicaria a navegação).
   const onKeypress = (e: KeyboardEvent<HTMLAnchorElement>, route: string) => { if (e.key === ' ') { e.preventDefault(); navigate(route); } };
   const est = states(session);
-  const keys = Object.keys(MODULES) as (keyof typeof MODULES)[];
-  // 1 botão principal por tela: sem conexão é o Conectar; com conexão, o "Abrir" do primeiro card com "Falta" (ou do primeiro, se tudo feito).
-  const principal = session.conexao ? keys.find((k) => est[k].falta.length > 0) ?? keys[0] : null;
+  const next = nextStep(est);
+  const started = !!session.arte || !!session.contrato || session.resultados.some((r) => r.status === 'emitido');
   return (
     <main className="ui-pagina">
-      <h1>Certificados ESPM</h1>
-      <p className="ui-nunca" role="note">Este site <strong>nunca</strong> pede sua frase de recuperação.</p>
-      {!session.conexao && <Connect />}
-      <ul className="ui-grade">
-        {keys.map((k) => {
-          const { title, does, needs } = MODULES[k];
-          const { rota: route, falta: f, detalhe: detail } = est[k];
-          const state: ReactNode = f.length === 0
-            ? <span className="ui-estado-feito">✓ Feito{detail && ` · ${detail}`}</span>
-            : <span className="ui-estado-falta">Falta: {join(f)}</span>;
+      <h1>Certificados da sua equipe</h1>
+      <section className="ui-proximo" aria-labelledby={nextId}>
+        <h2 id={nextId}>Próximo passo</h2>
+        <h3>{MODULES[next].title}</h3>
+        <p>{MODULES[next].does}</p>
+        {/* 1 botão principal por tela: este. Se o passo pede carteira e ela não está conectada, o bloqueio do próprio passo explica. */}
+        <Link className="botao botao-principal" to={est[next].rota} onKeyDown={(e) => onKeypress(e, est[next].rota)}>{started ? 'Continuar' : 'Começar'}</Link>
+      </section>
+      <h2 className="ui-sub">Os 5 passos</h2>
+      <ol className="ui-lista-passos">
+        {STEPS.map((k, i) => {
+          const { title, does } = MODULES[k];
+          const { rota: route, falta: pending, detalhe: detail } = est[k];
+          const done = pending.length === 0;
           return (
             <li key={k}>
-              <Card titulo={title}>
-                <p>{does}</p>
-                <p><strong>Precisa:</strong> {needs}</p>
-                <p>{state}</p>
-                <p className="ui-acao"><Link className={k === principal ? 'botao botao-principal' : 'botao'} to={route}
-                  onKeyDown={(e) => onKeypress(e, route)} aria-label={`Abrir: ${title}`}>Abrir</Link></p>
-              </Card>
+              <span className="ui-marca" aria-hidden="true">{done ? '✓' : i + 1}</span>
+              <div className="ui-passo-texto">
+                <strong>{title}</strong>
+                <span>{does}</span>
+                {done && <span className="ui-estado-feito">✓ Pronto{detail && ` · ${detail}`}</span>}
+              </div>
+              <Link className="botao" to={route} onKeyDown={(e) => onKeypress(e, route)} aria-label={`Abrir: ${title}`}>Abrir</Link>
             </li>
           );
         })}
-      </ul>
+      </ol>
     </main>
   );
 }

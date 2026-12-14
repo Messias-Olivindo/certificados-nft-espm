@@ -14,7 +14,7 @@ const CONTRACT = '0x7a3F000000000000000000000000000000009c21';
 const build = (route: string) => render(<MemoryRouter initialEntries={[route]}><App /></MemoryRouter>);
 
 it.each([
-  ['/', 'Certificados ESPM'],
+  ['/', 'Certificados da sua equipe'],
   ['/criar', 'Criar o certificado'],
   ['/publicar', 'Publicar o contrato'],
   ['/emitir', 'Entregar aos membros'],
@@ -25,28 +25,37 @@ it.each([
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
 });
 
-it('/c/:contrato/:id monta a página pública, fora da moldura de módulo', () => {
-  const { container } = build(`/c/${CONTRACT}/1`);
+// (g) a página pública não tem casca: nem topo com carteira, nem passos, nem sessão, nem a faixa da frase.
+const NO_SHELL = [`/c/${CONTRACT}/1`, `/c/${CONTRACT}/1?embed=1`, `/C/${CONTRACT}/1`, '/c/x'];
+it.each(NO_SHELL)('(g) %s: sem casca (sem topo, passos, sessão nem faixa da frase)', (route) => {
+  const { container } = build(route);
   expect(container.innerHTML).not.toBe('');
+  expect(container.querySelector('.ui-casca')).toBeNull(); // a página pública tem o próprio <header>, então o marcador é a casca
+  expect(screen.queryByRole('navigation', { name: 'Passos' })).toBeNull();
+  expect(container.querySelector('.ui-topo, .ui-passos, .ui-rodape')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Conectar carteira' })).toBeNull();
+  expect(container.textContent).not.toMatch(/frase de recuperação/);
 });
 
-it('/integracao usa a moldura de módulo (com painel da sessão)', () => {
-  build('/integracao');
-  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+it('/integracao usa a moldura de módulo dentro da casca (sessão no rodapé, fechada)', () => {
+  const { container } = build('/integracao');
+  expect(container.querySelector('.ui-casca')).toBeTruthy();
+  expect((screen.getByRole('contentinfo').querySelector('details') as HTMLDetailsElement).open).toBe(false);
+  expect(within(screen.getByRole('contentinfo')).getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
 });
 
 it.each(['/xyz', '/criar/x', '/api'])('T08-09: %s mostra "Página não encontrada" com link para o início', (route) => {
   build(route);
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Página não encontrada');
   expect(screen.getByRole('link', { name: 'Voltar ao início' }).getAttribute('href')).toBe('/');
-  expect(screen.queryByText('Certificados ESPM')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Certificados da sua equipe' })).toBeNull();
 });
 
 it('rotas válidas não viram "não encontrada" (a / segue sendo o início)', () => {
   build('/');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Certificados ESPM');
-  expect(within(screen.getByRole('list')).getAllByRole('region')).toHaveLength(5);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Certificados da sua equipe');
+  expect(screen.getAllByRole('link', { name: /^Abrir: / })).toHaveLength(5);
 });
 
 // T08-17: a página pública e o embed não tocam na carteira (0 request, 0 ouvinte).

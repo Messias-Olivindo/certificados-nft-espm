@@ -6,6 +6,7 @@ import { JPEG_1X1 } from '../../certificate/fixtures';
 import type { Field, IpfsRequest } from '../../contracts/certificate';
 import { save, readSession, clearSession } from '../../session/storage';
 import { Create } from './Create';
+import { fieldsDefault } from './defaults';
 import { redraw } from './redraw';
 
 vi.mock('./redraw', async (original) => {
@@ -33,10 +34,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const build = () => render(<MemoryRouter><Create /></MemoryRouter>);
 const submit = () => screen.getByRole('button', { name: BUTTON }) as HTMLButtonElement;
-const group = (label: string) => screen.getByRole('group', { name: `Informação: ${label}` });
+// As informações nascem fechadas (1 linha): quem quer editar abre primeiro, como o aluno faz.
+const group = (label: string) => {
+  const name = `Informação: ${label}`;
+  if (!screen.queryByRole('group', { name })) fireEvent.click(screen.getByRole('button', { name: `Editar: ${label}` }));
+  return screen.getByRole('group', { name });
+};
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const code = (value = 'turma-123') => type(screen.getByLabelText('Código da turma'), value);
-const content = (label: string) => within(group(label)).getByLabelText('Conteúdo') as HTMLInputElement;
+const content = (label: string) => within(group(label)).getByLabelText('O que aparece no certificado') as HTMLInputElement;
 const checkbox = () => screen.getByLabelText('Minha arte não tem nome, RA nem foto de pessoa') as HTMLInputElement;
 const awaitPreparation = () => waitFor(() => expect(screen.queryByText('Preparando a imagem…')).toBeNull());
 const reasonOfButton = () => document.getElementById(submit().getAttribute('aria-describedby') ?? '')?.textContent ?? null;
@@ -57,7 +63,7 @@ describe('moldura e padrão', () => {
   it('mostra o módulo com os 4 campos padrão, "Transferível: não" fixo e o texto padrão da descrição', () => {
     build();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Criar o certificado');
-    for (const r of ['Título', 'Emissor', 'Data', 'Equipe']) expect(group(r)).toBeTruthy();
+    for (const r of ['Título', 'Emissor', 'Data', 'Equipe']) expect(screen.getByRole('button', { name: `Editar: ${r}` })).toBeTruthy(); // fechadas
     expect(content('Título').value).toBe('Certificado de participação');
     expect(content('Emissor').value).toBe('ESPM');
     expect(content('Data').value).toMatch(/^[a-zç]+ de \d{4}$/);
@@ -132,9 +138,9 @@ describe('(b) dado pessoal na hora (T09-20)', () => {
   it('rótulo barrado e dado pessoal na descrição também travam', () => {
     build();
     code();
-    type(within(group('Equipe')).getByLabelText('Nome'), 'Nome do aluno');
+    type(within(group('Equipe')).getByLabelText('Nome do campo'), 'Nome do aluno');
     expect(submit().disabled).toBe(true);
-    type(within(group('Nome do aluno')).getByLabelText('Nome'), 'Equipe');
+    type(within(group('Nome do aluno')).getByLabelText('Nome do campo'), 'Equipe');
     expect(submit().disabled).toBe(false);
     type(screen.getByLabelText('Descrição'), 'CPF 123.456.789-09');
     expect(submit().disabled).toBe(true);
@@ -440,7 +446,7 @@ describe('(k) arrastar e setas', () => {
     const a = alca('Emissor');
     fireEvent.focus(a);
     expect(group('Emissor').className).toContain('criar-campo-ativo');
-    expect(group('Título').className).not.toContain('criar-campo-ativo');
+    expect(screen.getByRole('button', { name: 'Editar: Título' }).closest('li')?.className).not.toContain('criar-campo-ativo'); // as outras seguem fechadas
     fireEvent.keyDown(a, { key: 'ArrowRight' });
     expect(position('Emissor')).toEqual(['51%', '42%']);
     fireEvent.keyDown(a, { key: 'ArrowLeft', shiftKey: true });
@@ -459,6 +465,7 @@ describe('(k) arrastar e setas', () => {
 describe('(l) campos', () => {
   it('apagar: some o campo; o Título não pode ser apagado', () => {
     build();
+    for (const r of ['Título', 'Emissor', 'Data', 'Equipe']) group(r); // abre para poder apagar
     fireEvent.click(screen.getByRole('button', { name: 'Apagar: Equipe' }));
     expect(screen.queryByRole('group', { name: 'Informação: Equipe' })).toBeNull();
     expect((screen.getByRole('button', { name: 'Apagar: Título' }) as HTMLButtonElement).disabled).toBe(true);
@@ -475,6 +482,7 @@ describe('(l) campos', () => {
     expect(more().disabled).toBe(true);
     expect(screen.getByText(/limite de 10 informações/)).toBeTruthy();
     expect(more().getAttribute('aria-describedby')).toBe('criar-limite');
+    group('Informação 3');
     fireEvent.click(screen.getByRole('button', { name: 'Apagar: Informação 3' }));
     expect(more().disabled).toBe(false);
     fireEvent.click(more());
@@ -491,6 +499,7 @@ describe('(l) campos', () => {
   it('👁 liga/desliga "na imagem": aria-pressed, a alça e o texto da prévia somem; o campo continua no pedido', async () => {
     build();
     code();
+    group('Emissor');
     const eye = screen.getByRole('button', { name: 'Mostrar na imagem: Emissor' });
     expect(eye.getAttribute('aria-pressed')).toBe('true');
     expect(svgOfPreview()).toContain('>ESPM<');
@@ -531,7 +540,7 @@ describe('(l) campos', () => {
   it('rótulo "Transferível" (qualquer caixa/acento) é avisado antes e trava o envio', () => {
     build();
     code();
-    const name = within(group('Equipe')).getByLabelText('Nome');
+    const name = within(group('Equipe')).getByLabelText('Nome do campo');
     for (const r of ['Transferível', 'TRANSFERIVEL', ' transferivel ']) {
       type(name, r);
       expect(submit().disabled).toBe(true);
@@ -544,7 +553,7 @@ describe('(l) campos', () => {
 
   it('respeita os limites dos campos de texto (nome 40, conteúdo 120, título 80, descrição 300)', () => {
     build();
-    expect(within(group('Emissor')).getByLabelText('Nome').getAttribute('maxlength')).toBe('40');
+    expect(within(group('Emissor')).getByLabelText('Nome do campo').getAttribute('maxlength')).toBe('40');
     expect(content('Emissor').getAttribute('maxlength')).toBe('120');
     expect(content('Título').getAttribute('maxlength')).toBe('80');
     expect(screen.getByLabelText('Descrição').getAttribute('maxlength')).toBe('300');
@@ -690,7 +699,7 @@ describe('(4) travar a edição durante o envio (B1)', () => {
     build();
     code();
     const locked = () => [
-      content('Equipe'), content('Título'), within(group('Emissor')).getByLabelText('Nome'),
+      content('Equipe'), content('Título'), within(group('Emissor')).getByLabelText('Nome do campo'),
       screen.getByLabelText('Descrição'), screen.getByLabelText('Código da turma'),
       screen.getByRole('button', { name: /^Mover: Emissor, x / }),
       within(group('Emissor')).getByLabelText('Tamanho'), within(group('Emissor')).getByLabelText('Cor'),
@@ -932,7 +941,7 @@ describe('(7) Enter no código da turma envia (T09-21)', () => {
     build();
     code();
     expect(form().contains(screen.getByLabelText('Código da turma'))).toBe(true);
-    for (const el of [content('Título'), screen.getByLabelText('Descrição'), within(group('Emissor')).getByLabelText('Nome')]) {
+    for (const el of [content('Título'), screen.getByLabelText('Descrição'), within(group('Emissor')).getByLabelText('Nome do campo')]) {
       expect(form().contains(el)).toBe(false);
       enter(el);
     }
@@ -1026,5 +1035,117 @@ describe('(9b) erros do servidor na tela: texto exato, detalhe hostil nunca apar
     expect(content('Emissor').getAttribute('aria-invalid')).toBe('true');
     expect(within(group('Emissor')).getByText(detail)).toBeTruthy();
     expect(content('Título').getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
+describe('V2 redesign 3/4: informações fechadas, abertura automática no erro, "Ir ao campo"', () => {
+  const rowOf = (label: string) => screen.getByRole('button', { name: `Editar: ${label}` }).closest('li') as HTMLElement;
+  const goTo = () => screen.getByRole('button', { name: 'Ir ao campo' });
+  const withIssuer = (valor: string) => save({ campos: fieldsDefault().map((c) => (c.id === 'emissor' ? { ...c, valor } : c)) });
+  let scrolled: ReturnType<typeof vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>>;
+  beforeEach(() => { scrolled = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>(); Element.prototype.scrollIntoView = scrolled; });
+  afterEach(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; });
+
+  it('(a) informação fechada com dado pessoal abre sozinha, mostra o erro e continua aberta depois de corrigida', () => {
+    withIssuer('joao@espm.br');
+    build();
+    const open = screen.getByRole('group', { name: 'Informação: Emissor' }); // ninguém clicou em Editar
+    expect(within(open).getByText(/Parece um e-mail/)).toBeTruthy();
+    expect(within(open).getByLabelText('O que aparece no certificado').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Editar: Emissor' })).toBeNull();
+    type(within(open).getByLabelText('O que aparece no certificado'), 'ESPM');
+    expect(screen.getByRole('group', { name: 'Informação: Emissor' })).toBeTruthy(); // corrigiu: segue aberta
+    expect(within(open).queryByText(/Parece um e-mail/)).toBeNull();
+  });
+
+  it('(a2) título vazio (erro de validação) também abre a informação sozinha', () => {
+    save({ campos: fieldsDefault().map((c) => (c.id === 'titulo' ? { ...c, valor: '' } : c)) });
+    build();
+    expect(screen.getByRole('group', { name: 'Informação: Título' })).toBeTruthy();
+    expect(content('Título').getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('(b) sem erro, as quatro informações nascem fechadas (nome e valor numa linha) e as outras seguem fechadas quando uma abre', () => {
+    build();
+    expect(screen.queryAllByRole('group').filter((g) => g.className.includes('criar-campo'))).toHaveLength(0);
+    expect(screen.queryByLabelText('Nome do campo')).toBeNull();
+    expect(rowOf('Emissor').textContent).toMatch(/^Emissor: ESPM/);
+    expect(rowOf('Equipe').textContent).toMatch(/^Equipe: \(vazio\)/);
+    withIssuer('joao@espm.br');
+    cleanup();
+    build();
+    for (const r of ['Título', 'Data', 'Equipe']) expect(screen.getByRole('button', { name: `Editar: ${r}` })).toBeTruthy(); // só a do erro abriu
+    expect(screen.getAllByRole('group').filter((g) => g.className.includes('criar-campo'))).toHaveLength(1);
+  });
+
+  it('(b2) Editar abre aquela informação, e só ela', () => {
+    build();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar: Data' }));
+    expect(screen.getByRole('group', { name: 'Informação: Data' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Editar: Emissor' })).toBeTruthy();
+  });
+
+  it('(c) "Marque a caixa": Ir ao campo rola e leva o foco à caixa da arte', async () => {
+    redrawMock.mockResolvedValue(ARTWORK_OK);
+    build();
+    code();
+    await chooseArtwork();
+    expect(reasonOfButton()).toMatch(/Marque a caixa/);
+    expect(document.activeElement).not.toBe(checkbox());
+    fireEvent.click(goTo());
+    expect(document.activeElement).toBe(checkbox());
+    expect(scrolled.mock.contexts[0]).toBe(checkbox());
+    expect(submit().disabled).toBe(true); // Ir ao campo não destrava o envio
+  });
+
+  it('Ir ao campo também leva ao campo com erro, ao arquivo da arte e ao código da turma', () => {
+    withIssuer('joao@espm.br');
+    build();
+    expect(reasonOfButton()).toMatch(/Parece um e-mail/);
+    fireEvent.click(goTo());
+    expect(document.activeElement).toBe(within(group('Emissor')).getByLabelText('Nome do campo')); // o código marca o nome e o valor; vai ao primeiro
+    type(content('Emissor'), 'ESPM');
+    expect(reasonOfButton()).toBe('Digite o código da turma.');
+    fireEvent.click(goTo());
+    expect(document.activeElement).toBe(screen.getByLabelText('Código da turma'));
+    code();
+    fireEvent.click(screen.getByLabelText('Usar minha arte (PNG ou JPG)'));
+    expect(reasonOfButton()).toBe('Escolha o arquivo da sua arte.');
+    fireEvent.click(goTo());
+    expect(document.activeElement).toBe(screen.getByLabelText('Escolha a imagem'));
+  });
+
+  it('sem campo a que ir (já enviado), não há "Ir ao campo"; sem motivo, não há barra', async () => {
+    build();
+    code();
+    expect(screen.queryByRole('button', { name: 'Ir ao campo' })).toBeNull();
+    expect(document.getElementById('criar-motivo')).toBeNull();
+    fireEvent.click(submit());
+    await screen.findByText(/Pronto!/);
+    expect(reasonOfButton()).toMatch(/Já enviado/);
+    expect(screen.queryByRole('button', { name: 'Ir ao campo' })).toBeNull();
+  });
+
+  it('(d) rótulos aprovados presentes e os antigos ("Nome", "Conteúdo") ausentes', () => {
+    build();
+    group('Emissor');
+    expect(screen.getByLabelText('Nome do campo')).toBeTruthy();
+    expect(screen.getByLabelText('O que aparece no certificado')).toBeTruthy();
+    expect(screen.queryByLabelText('Nome')).toBeNull();
+    expect(screen.queryByLabelText('Conteúdo')).toBeNull();
+  });
+
+  it('(e) os blocos da tela não têm numeração própria', () => {
+    build();
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual(expect.arrayContaining(['Fundo do certificado', 'Informações do certificado', 'Gerar e enviar']));
+    expect(titles.filter((t) => /^\d+\s*[.)]/.test(t ?? ''))).toEqual([]);
+  });
+
+  it('(f) o botão de enviar continua desabilitado, único e principal, enquanto a barra mostra o motivo', () => {
+    build();
+    expect(submit().disabled).toBe(true);
+    expect(document.querySelectorAll('.botao-principal')).toHaveLength(1);
+    expect(document.querySelector('.criar-barra')?.textContent).toContain('Digite o código da turma.');
   });
 });

@@ -46,7 +46,7 @@ it('conectar grava a conexão na Sessao e mostra conta, rede e saldo', async () 
   await screen.findByText('Conectar de novo');
   expect(readSession().conexao).toEqual(CONNECTION);
   expect(screen.getByText('0xAAAA…0001')).toBeTruthy();
-  expect(screen.getByText('Sepolia')).toBeTruthy();
+  expect(screen.getAllByText('Sepolia')).toHaveLength(2); // o termo da frase (com o "?") e a rede do resumo
   expect(screen.getByText(/0\.0000 SepoliaETH/)).toBeTruthy();
 });
 

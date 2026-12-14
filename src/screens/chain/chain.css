@@ -5,3 +5,17 @@
 .cadeia-motivo { margin-left: .75rem; color: var(--erro); font-weight: 600; }
 .cadeia-tabela { max-width: 100%; display: block; overflow-x: auto; }
 .cadeia-arte { max-width: 100%; max-height: 16rem; }
+
+/* Folha de confirmação da entrega: centrada no desktop, sobe de baixo no celular */
+.cadeia-folha-fundo { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgba(11, 37, 69, .55); }
+.cadeia-folha { width: 100%; max-width: 32rem; max-height: 100%; overflow-y: auto; background: #fff; border-radius: 8px; padding: 1.25rem; }
+.cadeia-folha h2 { margin-top: 0; font-size: 1.25rem; }
+.cadeia-folha-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-top: 1rem; }
+@media (max-width: 640px) {
+  .cadeia-folha-fundo { align-items: flex-end; padding: 0; }
+  .cadeia-folha { max-width: none; border-radius: 12px 12px 0 0; animation: cadeia-sobe .2s ease-out; }
+  .cadeia-folha-acoes { flex-direction: column-reverse; }
+  .cadeia-folha-acoes .botao { width: 100%; }
+}
+@keyframes cadeia-sobe { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .cadeia-folha { animation: none; } }

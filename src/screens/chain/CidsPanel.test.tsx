@@ -69,13 +69,13 @@ it('item 4: com imageBate=false não há caixa nem "Continuar" (o aviso manda co
   expect(screen.queryByRole('button', { name: /Continuar/ })).toBeNull();
 });
 
-it('item 4: o painel tem o "o que é isso? (CID)" e ele abre o texto', () => {
+it('item 4: o painel tem o botão "O que é um CID?" e ele abre o cartão', () => {
   render(<Panel onLiberado={vi.fn()} />);
-  const summary = screen.getByText(/o que é isso\?/);
-  expect(summary.textContent).toContain('(CID)');
-  fireEvent.click(summary);
-  expect((summary.closest('details') as HTMLDetailsElement).open).toBe(true);
-  expect(screen.getByText(/endereço de um arquivo guardado na internet/)).toBeTruthy();
+  const button = screen.getByRole('button', { name: 'O que é um CID?' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('note').textContent).toMatch(/endereço de um arquivo guardado na internet/);
 });
 
 it('item 7: os botões do painel são do Botao e nenhum é principal (o principal da página é o de emitir)', async () => {
@@ -83,7 +83,7 @@ it('item 7: os botões do painel são do Botao e nenhum é principal (o principa
   fireEvent.change(screen.getByLabelText('CID do JSON'), { target: { value: JSON_CID } });
   fireEvent.click(screen.getByText('Conferir CIDs'));
   fireEvent.click(await screen.findByRole('checkbox'));
-  const buttons = [...container.querySelectorAll('button')];
+  const buttons = [...container.querySelectorAll('button:not(.ui-ajuda-btn)')]; // o "?" da ajuda tem estilo próprio
   expect(buttons.length).toBe(2); // Conferir CIDs e Continuar
   expect(buttons.every((b) => b.classList.contains('botao') && !b.classList.contains('botao-principal'))).toBe(true);
 });

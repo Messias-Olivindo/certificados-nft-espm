@@ -24,9 +24,12 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); removeWallet(); vi.restoreAllMocks(); });
 
+const openPanel = () => fireEvent.click(document.querySelector('button.ui-carteira')!); // o Connect mora no painel do topo, fechado ao abrir a página
+
 async function connectAsA() {
   render(<MemoryRouter initialEntries={['/publicar']}><App /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  openPanel();
+  fireEvent.click(screen.getByRole('button', { name: 'Conectar MetaMask' }));
   fireEvent.click(await screen.findByText(/Continuar com o contrato/));
   expect(readSession().contrato).toBe(CONTRACT_A);
 }
@@ -66,12 +69,16 @@ it('rede trocada para outra que não é a Sepolia: avisa e, ao conectar de novo,
   expect(screen.queryByText(/Continuar com o contrato/)).toBeNull();
 });
 
-it('o aviso aparece onde o Conectar estiver (também em /emitir)', async () => {
+it('o aviso aparece no painel do topo, em qualquer rota (também em /emitir), e o painel abre sozinho', async () => {
   render(<MemoryRouter initialEntries={['/emitir']}><App /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  openPanel();
+  fireEvent.click(screen.getByRole('button', { name: 'Conectar MetaMask' }));
   await screen.findByText('Conectar de novo');
+  fireEvent.click(document.querySelector('button.ui-carteira')!); // fecha o painel
+  expect(document.querySelector('button.ui-carteira')!.getAttribute('aria-expanded')).toBe('false');
   await wallet.emitir('accountsChanged', [B]);
   expect(screen.getByText(NOTICE)).toBeTruthy();
+  expect(document.querySelector('button.ui-carteira')!.getAttribute('aria-expanded')).toBe('true');
 });
 
 it('arte e campos ficam quando a carteira muda', async () => {

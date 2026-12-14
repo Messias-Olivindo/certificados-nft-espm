@@ -86,11 +86,11 @@ it('cópia ok: mostra "copiado!"', async () => {
 import { readFileSync } from 'node:fs';
 import { save } from '../../session/storage';
 
-it('usa a moldura Modulo: título do card, "O que faz", painel de sessão, sem link antigo', () => {
+it('usa a moldura Modulo: título do card, "O que faz", sem painel de sessão (ele desceu para o rodapé da casca), sem link antigo', () => {
   builds('/integracao');
   expect(screen.getByRole('heading', { level: 1, name: 'Mostrar no seu site' })).toBeTruthy();
   expect(screen.getByText('O que faz:')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
   expect(screen.getByText('← Início')).toBeTruthy();
   expect(screen.queryByText(/Voltar ao assistente/)).toBeNull();
 });

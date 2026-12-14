@@ -11,6 +11,6 @@ Componentes com caminho fixo (o T-00 cria stubs; cada tarefa troca o seu):
 - `src/screens/public/PublicPage.tsx` (T-05)
 - `src/screens/integration/Integration.tsx` (T-06)
 - `src/chain/index.ts` exporta `cadeia: Cadeia` (T-00 = mock de `contracts/mock.ts`; T-02 troca pelo real)
-- `src/chain/network.ts` exporta `REDES_PERMITIDAS: Rede[]` e `REDE = REDES_PERMITIDAS[0]` (T-00 = stub com a entrada Sepolia; T-02 completa). Telas leem rede, explorador e faucet daqui, nunca de valor escrito à mão.
+- `src/chain/network.ts` exporta `NETWORKS_ALLOWED: Network[]` e `NETWORK = NETWORKS_ALLOWED[0]` (T-00 = stub com a entrada Sepolia; T-02 completa). Telas leem rede, explorador e faucet daqui, nunca de valor escrito à mão.
 Estado compartilhado do assistente (equipe, conta, cidArte, cidJson, contrato, membros): `src/screens/assistente/estado.ts` (T-03), com a interface `EstadoAssistente` abaixo, exportada para T-04:
 `{ conexao?: Conexao; form?: FormMetadado; cidArte?: string; cidJson?: string; contrato?: Endereco; resultados: ResultadoEmissao[] }`

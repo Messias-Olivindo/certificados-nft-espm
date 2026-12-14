@@ -12,7 +12,7 @@ export interface Network {
   gatewaysIpfs: string[];     // ex. "https://gateway.pinata.cloud/ipfs/"; ordem de tentativa
   faucet: string;             // faucet do Google, o mesmo da aula
 }
-// REDES_PERMITIDAS tem UMA entrada (Sepolia). Qualquer outro chainId = recusa.
+// NETWORKS_ALLOWED (src/chain/network.ts) tem UMA entrada (Sepolia). Qualquer outro chainId = recusa.
 
 // ---------- metadado (tela 2) ----------
 export interface MetadataForm {

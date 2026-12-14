@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { save, readSession, clearSession } from '../session/storage';
@@ -10,7 +10,7 @@ import { Button } from './Button';
 import { Field } from './Field';
 import { Card } from './Card';
 import { Module } from './Module';
-import { Requirements } from '../screens/home/Requirements';
+import { Blocker } from './Blocker';
 import { SessionPanel } from './SessionPanel';
 
 vi.mock('../chain', async () => ({ chain: (await import('../contracts/mock')).mockChain }));
@@ -40,6 +40,13 @@ it('Card: título como cabeçalho e região nomeada', () => {
   expect(screen.getByText('dentro')).toBeTruthy();
 });
 
+it('Blocker: note nomeado pelo título, com o texto e a ação', () => {
+  render(<Blocker title="Antes, faça isto" text="Porque sim." action={<Button>Fazer</Button>} />);
+  const note = screen.getByRole('note', { name: 'Antes, faça isto' });
+  expect(note.textContent).toBe('Antes, faça isto' + 'Porque sim.' + 'Fazer');
+  expect(within(note).getByRole('button', { name: 'Fazer' })).toBeTruthy();
+});
+
 it('Campo: rótulo ligado, ajuda e erro descrevem o campo, erro marca aria-invalid', () => {
   const { rerender } = render(<Field label="Nome" help="Cole aqui." />);
   const field = screen.getByLabelText('Nome');
@@ -59,18 +66,77 @@ it('Aviso: erro é alert, info e ok são status; próximo passo em linha própri
   expect(screen.getByText('Próximo passo: siga').tagName).toBe('P');
 });
 
+const ASK = { cid: 'O que é um CID?', contrato: 'O que é um contrato?', sepolia: 'O que é a Sepolia?', metamask: 'O que é a MetaMask?' } as const;
+
 it.each([['cid', 'IPFS'], ['contrato', 'Sepolia'], ['sepolia', 'testes'], ['metamask', 'carteira']] as const)(
-  'AjudaTermo %s: abre e fecha o texto', (term, snippet) => {
+  'AjudaTermo %s: o "?" abre o cartão com a explicação', (term, snippet) => {
     render(<TermHelp termo={term} />);
-    const details = document.querySelector('details')!;
-    expect(details.open).toBe(false);
-    fireEvent.click(screen.getByText('o que é isso?'));
-    expect(details.open).toBe(true);
-    expect(screen.getByText(new RegExp(snippet))).toBeTruthy();
-    fireEvent.click(screen.getByText('o que é isso?'));
-    expect(details.open).toBe(false);
+    const button = screen.getByRole('button', { name: ASK[term] });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(button);
+    const card = screen.getByRole('note');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe(card.id);
+    expect(card.textContent).toMatch(new RegExp(snippet));
   },
 );
+
+it('AjudaTermo: botão solto diz "O que é um contrato?"', () => {
+  render(<TermHelp termo="contrato" />);
+  expect(screen.getByRole('button', { name: 'O que é um contrato?' }).textContent).toContain('O que é um contrato?');
+});
+
+it('AjudaTermo: botão colado ao termo na frase tem nome "O que é contrato?"', () => {
+  render(<p>Publique o <TermHelp termo="contrato" label="contrato" /> uma vez.</p>);
+  expect(screen.getByText('contrato')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'O que é contrato?' })).toBeTruthy();
+  expect(screen.queryByText('O que é um contrato?')).toBeNull();
+});
+
+it('AjudaTermo: "Entendi" fecha o cartão e devolve o foco ao "?"', () => {
+  render(<TermHelp termo="contrato" />);
+  const button = screen.getByRole('button', { name: 'O que é um contrato?' });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole('button', { name: 'Entendi' }));
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement).toBe(button);
+});
+
+it('AjudaTermo: Esc fecha o cartão e devolve o foco ao "?"; outras teclas não fecham', () => {
+  render(<TermHelp termo="contrato" />);
+  const button = screen.getByRole('button', { name: 'O que é um contrato?' });
+  fireEvent.click(button);
+  fireEvent.keyDown(document.body, { key: 'a' });
+  expect(screen.getByRole('note')).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Entendi' }), { key: 'Escape' });
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(document.activeElement).toBe(button);
+});
+
+it('AjudaTermo: só um cartão aberto por vez (abrir outro "?" fecha o primeiro)', () => {
+  render(<><TermHelp termo="contrato" /><TermHelp termo="sepolia" /></>);
+  const first = screen.getByRole('button', { name: 'O que é um contrato?' });
+  const second = screen.getByRole('button', { name: 'O que é a Sepolia?' });
+  fireEvent.click(first);
+  fireEvent.click(second);
+  expect(screen.getAllByRole('note')).toHaveLength(1);
+  expect(screen.getByRole('note').textContent).toContain('rede de testes');
+  expect(first.getAttribute('aria-expanded')).toBe('false');
+  expect(second.getAttribute('aria-expanded')).toBe('true');
+});
+
+it('AjudaTermo: clicar fora fecha o cartão; clicar de novo no "?" também', () => {
+  render(<TermHelp termo="contrato" />);
+  const button = screen.getByRole('button', { name: 'O que é um contrato?' });
+  fireEvent.click(button);
+  fireEvent.mouseDown(document.body);
+  expect(screen.queryByRole('note')).toBeNull();
+  fireEvent.click(button);
+  fireEvent.click(button);
+  expect(screen.queryByRole('note')).toBeNull();
+});
 
 it('PainelSessao: vazio, depois com carteira, contrato (link do explorador) e arte', () => {
   render(<SessionPanel />);
@@ -118,54 +184,34 @@ it('PainelSessao: "Limpar" é secundário discreto (nunca principal) e o aviso s
   expect(screen.queryByText('Sessão limpa neste computador.')).toBeNull();
 });
 
-it('Modulo: link ← Início, título, o que faz/precisa, aviso fixo, conteúdo e sessão', () => {
-  render(<MemoryRouter><Module title="Tal módulo" does="Faz isto." needs="Precisa disso."><p>conteúdo</p></Module></MemoryRouter>);
+it('Modulo: link ← Início, título, o que faz/precisa e conteúdo; sem aviso da frase nem sessão (moram na casca), sem coluna lateral', () => {
+  const { container } = render(<MemoryRouter><Module title="Tal módulo" does="Faz isto." needs="Precisa disso."><p>conteúdo</p></Module></MemoryRouter>);
   expect(screen.getByRole('link', { name: '← Início' }).getAttribute('href')).toBe('/');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tal módulo');
   expect(screen.getByText(/Faz isto\./)).toBeTruthy();
   expect(screen.getByText(/Precisa disso\./)).toBeTruthy();
-  expect(screen.getByRole('note').innerHTML).toBe('Este site <strong>nunca</strong> pede sua frase de recuperação.');
   expect(screen.getByText('conteúdo')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
+  expect(container.querySelector('aside, .ui-lateral, .ui-colunas')).toBeNull();
 });
 
 // T08-22: o jsdom não calcula layout; o que dá para travar é a regra no CSS e a classe no componente.
 // A medida real (375 px) saiu de um Chromium sem janela, fora da suíte.
-it('alvos de toque: "o que é isso?" e "← Início" têm min-height: 44px no CSS e a classe no componente', () => {
+it('alvos de toque: o "?" (área de toque), "Entendi" e "← Início" têm 44px no CSS e a classe no componente', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
   const rule = (selector: string) => css.split('\n').find((l) => l.startsWith(`${selector} {`)) ?? '';
-  expect(rule('.ui-ajuda summary')).toMatch(/min-height:\s*44px/);
-  expect(rule('.ui-ajuda summary')).toMatch(/display:\s*list-item/);
+  expect(css).toMatch(/\.ui-ajuda \.ui-ajuda-btn::after \{[^}]*inset:\s*-9px/); // 26 px + 9 + 9 = 44 px de toque
+  expect(css).toMatch(/\.ui-ajuda \.ui-ajuda-ok \{[^}]*min-height:\s*44px/);
+  expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.ui-ajuda-pop \{[^}]*bottom:\s*0/); // folha embaixo no celular
   expect(rule('.ui-voltar')).toMatch(/min-height:\s*44px/);
   expect(rule('.ui-voltar')).toMatch(/min-width:\s*44px/);
   render(<MemoryRouter><Module title="T" does="f" needs="p" /></MemoryRouter>);
   expect(screen.getByRole('link', { name: '← Início' }).className).toBe('ui-voltar');
 });
 
-it('AjudaTermo: ESC com o foco dentro fecha o texto e devolve o foco ao "o que é isso?"', () => {
-  render(<TermHelp termo="contrato" />);
-  const details = document.querySelector('details') as HTMLDetailsElement;
-  const summary = details.querySelector('summary') as HTMLElement;
-  details.open = true;
-  summary.focus();
-  fireEvent.keyDown(summary, { key: 'Escape' });
-  expect(details.open).toBe(false);
-  expect(document.activeElement).toBe(summary);
-  // ESC com o texto já fechado não faz nada
-  fireEvent.keyDown(summary, { key: 'Escape' });
-  expect(details.open).toBe(false);
-});
-
-it('AjudaTermo: outras teclas não fecham', () => {
-  render(<TermHelp termo="contrato" />);
-  const details = document.querySelector('details') as HTMLDetailsElement;
-  details.open = true;
-  fireEvent.keyDown(details.querySelector('summary')!, { key: 'a' });
-  expect(details.open).toBe(true);
-});
-
 // T08-22: links do painel e "Publicar o contrato" com alvo de 44 px (regra no CSS + classe no componente).
-it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel e "Publicar o contrato" levam a classe', () => {
+it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel leva a classe, e o link-botão "Ir para o passo 2" tem o alvo do .botao', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
   const rule = css.split('\n').find((l) => l.startsWith('.ui-link-alvo {')) ?? '';
   expect(rule).toMatch(/min-height:\s*44px/);
@@ -175,6 +221,6 @@ it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel e "Pub
   const panel = render(<SessionPanel />);
   expect(panel.container.querySelector('a.ui-link-alvo')).toBeTruthy();
   cleanup();
-  const req = render(<MemoryRouter><Requirements conexao={undefined} contrato={undefined} /></MemoryRouter>);
-  expect(req.container.querySelector('a.ui-link-alvo')?.textContent).toBe('Publicar o contrato');
+  // o link do bloqueio "Antes, publique o contrato" é um .botao (link-botão): o alvo de 44 px vem da regra do .botao
+  expect(css).toMatch(/\nbutton, \.botao \{[^}]*min-height:\s*44px/);
 });
