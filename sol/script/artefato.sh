@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera src/cadeia/artefato/certificado.json a partir de sol/src/Certificado.sol.
+# Gera src/chain/artifact/certificate.json a partir de sol/src/Certificado.sol.
 # Monta o standard JSON input no estilo do Remix (chaves contracts/Certificado.sol e
 # @openzeppelin/contracts/...), compila ELE com o solc da versão fixada e tira abi/bytecode
 # dessa saída. Idempotente: mesma entrada, mesmo arquivo.
@@ -7,7 +7,7 @@ set -euo pipefail
 
 SOL_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 RAIZ="$(cd "$SOL_DIR/.." && pwd)"
-SAIDA="$RAIZ/src/cadeia/artefato/certificado.json"
+SAIDA="$RAIZ/src/chain/artifact/certificate.json"
 SOLC_VERSAO="0.8.34+commit.80d5c536"
 SOLC="${SOLC:-$HOME/Library/Application Support/svm/0.8.34/solc-0.8.34}"
 [ -x "$SOLC" ] || SOLC="$HOME/.svm/0.8.34/solc-0.8.34"

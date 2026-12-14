@@ -8,12 +8,12 @@
 ## O que muda: só a entrada da rede
 
 Hoje o site emite certificados numa rede de testes. Para ir à mainnet, troca-se **uma
-coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
+coisa só**: a entrada `Network` dentro de `NETWORKS_ALLOWED`.
 
-- A entrada fica em `src/cadeia/rede.ts`: `export const REDES_PERMITIDAS: Rede[]`, hoje
+- A entrada fica em `src/chain/network.ts`: `export const NETWORKS_ALLOWED: Network[]`, hoje
   com uma entrada só (Sepolia, `chainId: 11155111`). O site usa
-  `REDE = REDES_PERMITIDAS[0]`.
-- O tipo `Rede` fica em `src/contracts/tipos.ts`, com os campos `chainId`, `nome`, `rpcs`,
+  `NETWORK = NETWORKS_ALLOWED[0]`.
+- O tipo `Network` fica em `src/contracts/types.ts`, com os campos `chainId`, `nome`, `rpcs`,
   `explorador`, `gatewaysIpfs` e `faucet`. `faucet` é `string` obrigatória no tipo, então
   na mainnet ela vira `''` ou o tipo passa a aceitar ausência.
 
@@ -29,7 +29,7 @@ coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
 ## O que NÃO muda
 
 - **O contrato.** `sol/src/Certificado.sol` é o mesmo, byte a byte.
-- **O artefato.** `src/cadeia/artefato/certificado.json` é o mesmo: mesma ABI, mesmo
+- **O artefato.** `src/chain/artifact/certificate.json` é o mesmo: mesma ABI, mesmo
   bytecode, mesmo `solcInput`. A verificação no Sourcify usa o mesmo `solcInput` nas
   duas redes.
 - O deploy na mainnet gera um contrato **novo**, com endereço novo. Os certificados da
@@ -67,8 +67,8 @@ coisa só**: a entrada `Rede` dentro de `REDES_PERMITIDAS`.
 2. Messias cria a carteira de mainnet do dono, ele mesmo, fora de qualquer agente. A
    frase-semente fica só com ele.
 3. Carregar ETH real nessa carteira, o suficiente para o deploy e as primeiras emissões.
-4. No código: trocar a entrada de `REDES_PERMITIDAS` em `src/cadeia/rede.ts` pelos valores
-   da mainnet da tabela acima (é ela que vira `REDE`). Nada mais muda.
+4. No código: trocar a entrada de `NETWORKS_ALLOWED` em `src/chain/network.ts` pelos valores
+   da mainnet da tabela acima (é ela que vira `NETWORK`). Nada mais muda.
 5. Rodar `sol/script/conferir-artefato.sh`: tem que sair `0` (artefato íntegro).
 6. Deploy do contrato pela carteira do dono, com `bytecode` do artefato +
    `abi.encode(endereço do dono)`.

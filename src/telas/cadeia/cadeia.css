@@ -1,7 +1,0 @@
-/* Telas de Publicar, Emitir e Prova. Cores e botões vêm de src/ui/ui.css. */
-.cadeia-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .25rem; }
-.cadeia-acoes { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; margin: .5rem 0; }
-.cadeia-textarea { display: block; width: 100%; max-width: 36rem; }
-.cadeia-motivo { margin-left: .75rem; color: var(--erro); font-weight: 600; }
-.cadeia-tabela { max-width: 100%; display: block; overflow-x: auto; }
-.cadeia-arte { max-width: 100%; max-height: 16rem; }

@@ -32,28 +32,18 @@ input[type='checkbox'], input[type='radio'] { width: 1.25rem; height: 1.25rem; a
 label { font-weight: 600; }
 label:has(input[type='checkbox']) { font-weight: 400; }
 
-/* Moldura de módulo */
+/* Moldura de módulo (a casca está em shell.css) */
 .ui-pagina { max-width: 1200px; margin: 0 auto; padding: 16px; }
-.ui-colunas { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
 .ui-conteudo { min-width: 0; overflow-wrap: anywhere; }
-.ui-lateral { min-width: 0; }
-@media (min-width: 900px) { .ui-colunas { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; } }
-.ui-nunca { border: 2px solid var(--azul); background: #fff; padding: .5rem .75rem; border-radius: 6px; }
 .ui-sessao { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 1rem; overflow-wrap: anywhere; }
 .ui-sessao h2 { margin-top: 0; font-size: 1.125rem; }
 .ui-sessao dt { font-weight: 600; }
 .ui-sessao dd { margin: 0 0 .5rem; }
 
-/* Início */
-.ui-grade { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); padding: 0; margin: 0; list-style: none; }
-.ui-grade > li { display: flex; }
-.ui-grade > li > .ui-card { flex: 1; }
-@media (min-width: 700px) { .ui-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1000px) { .ui-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Cartão (Criar) */
 .ui-card { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .ui-card h2 { margin: 0; font-size: 1.25rem; }
 .ui-card p { margin: 0; }
-.ui-card .ui-acao { margin-top: auto; padding-top: .5rem; }
 .ui-estado-feito { color: var(--ok); font-weight: 700; }
 .ui-estado-falta { color: var(--erro); font-weight: 600; }
 
@@ -72,9 +62,21 @@ label:has(input[type='checkbox']) { font-weight: 400; }
 .ui-campo label { display: block; }
 .ui-campo-ajuda { margin: .25rem 0 0; color: var(--azul); }
 .ui-campo-erro { margin: .25rem 0 0; color: var(--erro); font-weight: 600; }
-.ui-ajuda { display: inline-block; margin: .25rem 0; }
-.ui-ajuda summary { cursor: pointer; color: var(--destaque); text-decoration: underline; display: list-item; align-content: center; min-height: 44px; } /* list-item mantém a seta de abrir/fechar */
+/* Ajuda "?": botão ao lado do termo; o cartão é fixo na tela (não empurra o texto) e vira folha embaixo no celular */
+.ui-ajuda { position: relative; display: inline; }
+.ui-ajuda-termo { border-bottom: 2px dotted var(--destaque); }
+.ui-ajuda .ui-ajuda-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; vertical-align: middle; width: 26px; height: 26px; min-height: 26px; margin-left: 4px; padding: 0; border: 2px solid var(--destaque); border-radius: 50%; background: #fff; color: var(--destaque); font-size: .8125rem; font-weight: 700; line-height: 1; }
+.ui-ajuda .ui-ajuda-btn::after { content: ''; position: absolute; inset: -9px; } /* área de toque de 44 px sem aumentar o círculo */
+.ui-ajuda .ui-ajuda-btn:hover { background: #E6EEFB; }
+.ui-ajuda .ui-ajuda-btn[aria-expanded='true'] { background: var(--destaque); color: #fff; }
+.ui-ajuda .ui-ajuda-solo { width: auto; border-radius: 999px; padding: 0 12px 0 4px; font-size: 1rem; font-weight: 600; margin-left: 0; }
+.ui-ajuda .ui-ajuda-solo .ui-ajuda-i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--destaque); color: #fff; font-size: .75rem; }
+.ui-ajuda-pop { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 8px; width: min(24rem, 78vw); padding: 14px 16px; background: #fff; border: 1px solid var(--borda); border-radius: 12px; box-shadow: 0 12px 32px rgba(11, 37, 69, .20); font-weight: 400; line-height: 1.45; }
+.ui-ajuda-pop strong { font-size: 1rem; }
+.ui-ajuda .ui-ajuda-ok { align-self: flex-end; min-height: 44px; padding: .25rem 1rem; }
+@media (max-width: 640px) {
+  .ui-ajuda-pop { left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto; border-radius: 16px 16px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+}
 .ui-voltar { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 .5rem; }
-.ui-ajuda p { margin: .5rem 0 0; background: #fff; border: 1px solid var(--borda); border-radius: 6px; padding: .5rem .75rem; max-width: 36rem; }
 .ui-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ui-link-alvo { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
