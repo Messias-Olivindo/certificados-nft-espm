@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { BaseError } from 'viem';
 import { chain } from '../chain';
 import { NETWORK } from '../chain/network';
@@ -8,12 +8,13 @@ import { abbreviate, formatEth } from '../metadata/format';
 import { TermHelp } from '../ui/TermHelp';
 import { Notice } from '../ui/Notice';
 import { Button } from '../ui/Button';
+import { useWalletPanel } from '../ui/walletPanel';
 import { save, saveContract, readSession } from './storage';
 import { clearWalletChanged, useWalletChanged } from './wallet';
 import { titleOfArtwork } from './titleOfArtwork';
 import { useSession } from './useSession';
 
-// Conectar a carteira dentro de qualquer módulo. Lê e grava a Sessao direto.
+// Conectar a carteira: vive no painel do topo da casca. Lê e grava a Sessao direto.
 export function Connect({ onContrato: onContract }: { onContrato?: (c: Address) => void }) {
   const [{ conexao: connection }] = useSession();
   const walletChanged = useWalletChanged();
@@ -26,6 +27,16 @@ export function Connect({ onContrato: onContract }: { onContrato?: (c: Address) 
   const [contract, setContract] = useState<Address[]>([]);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0); // descarta resposta de uma conexão que já ficou velha (troca de conta no meio)
+  const { openPanel, holdPanel } = useWalletPanel();
+
+  // Nenhum aviso nem pergunta pode ficar escondido: o painel abre quando aparece algo a dizer, e a pergunta da arte (P1-4) o segura aberto.
+  useEffect(() => {
+    if (walletChanged || error || notice || connected || artworkDoubt !== null || (cost && cost.faltaWei > 0n) || contract.length > 0) openPanel();
+  }, [walletChanged, error, notice, connected, artworkDoubt, cost, contract, openPanel]);
+  useEffect(() => {
+    holdPanel(artworkDoubt !== null);
+    return () => holdPanel(false);
+  }, [artworkDoubt, holdPanel]);
 
   async function connect() {
     const my = ++seq.current;

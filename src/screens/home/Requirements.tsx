@@ -1,26 +1,24 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Session } from '../../contracts/session';
-import { Connect } from '../../session/Connect';
+import { Blocker } from '../../ui/Blocker';
 import { AlreadyHaveContract } from './AlreadyHaveContract';
+import { ConnectBlocker } from './ConnectBlocker';
+import { MODULES } from './modules';
 
-// Bloco "carteira + contrato" dos módulos Emitir e Prova. Conectar fica enquanto falta o contrato,
-// para a lista "Encontrei contratos seus de antes" aparecer logo depois de conectar.
+// Bloqueios dos módulos Emitir e Prova: primeiro a carteira, depois o contrato. A conexão em si mora no painel do topo
+// (que não desmonta), então o aviso "Conectado" e o "contrato descartado" não somem quando o bloqueio troca.
 export function Requirements({ conexao: connection, contrato: contract }: Pick<Session, 'conexao' | 'contrato'>) {
-  // Trava só para um lado: se o Conectar sumisse quando conexão e contrato passam a existir, o aviso "Conectado" e o "contrato descartado" sumiriam junto;
-  // e se a conexão cair depois (MetaMask travada, outra conta), ele volta, com o aviso "a carteira mudou".
-  const missing = !connection || !contract;
-  const [alreadyShown, setAlreadyShown] = useState(missing);
-  if (missing && !alreadyShown) setAlreadyShown(true);
   return (
     <>
-      {alreadyShown && <Connect />}
-      {!contract && (
-        <>
-          <AlreadyHaveContract />
-          <p>Ainda não tem contrato? <Link to="/publicar" className="ui-link-alvo">Publicar o contrato</Link>.</p>
-        </>
+      {!connection && <ConnectBlocker />}
+      {connection && !contract && (
+        <Blocker
+          title="Antes, publique o contrato"
+          text={MODULES.publicar.does}
+          action={<Link className="botao botao-principal" to="/publicar">Ir para o passo 2: Publicar</Link>}
+        />
       )}
+      {!contract && <AlreadyHaveContract />}
     </>
   );
 }

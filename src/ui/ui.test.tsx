@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { save, readSession, clearSession } from '../session/storage';
@@ -10,7 +10,7 @@ import { Button } from './Button';
 import { Field } from './Field';
 import { Card } from './Card';
 import { Module } from './Module';
-import { Requirements } from '../screens/home/Requirements';
+import { Blocker } from './Blocker';
 import { SessionPanel } from './SessionPanel';
 
 vi.mock('../chain', async () => ({ chain: (await import('../contracts/mock')).mockChain }));
@@ -38,6 +38,13 @@ it('Card: título como cabeçalho e região nomeada', () => {
   expect(screen.getByRole('region', { name: 'Meu card' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Meu card' })).toBeTruthy();
   expect(screen.getByText('dentro')).toBeTruthy();
+});
+
+it('Blocker: note nomeado pelo título, com o texto e a ação', () => {
+  render(<Blocker title="Antes, faça isto" text="Porque sim." action={<Button>Fazer</Button>} />);
+  const note = screen.getByRole('note', { name: 'Antes, faça isto' });
+  expect(note.textContent).toBe('Antes, faça isto' + 'Porque sim.' + 'Fazer');
+  expect(within(note).getByRole('button', { name: 'Fazer' })).toBeTruthy();
 });
 
 it('Campo: rótulo ligado, ajuda e erro descrevem o campo, erro marca aria-invalid', () => {
@@ -118,15 +125,16 @@ it('PainelSessao: "Limpar" é secundário discreto (nunca principal) e o aviso s
   expect(screen.queryByText('Sessão limpa neste computador.')).toBeNull();
 });
 
-it('Modulo: link ← Início, título, o que faz/precisa, aviso fixo, conteúdo e sessão', () => {
-  render(<MemoryRouter><Module title="Tal módulo" does="Faz isto." needs="Precisa disso."><p>conteúdo</p></Module></MemoryRouter>);
+it('Modulo: link ← Início, título, o que faz/precisa e conteúdo; sem aviso da frase nem sessão (moram na casca), sem coluna lateral', () => {
+  const { container } = render(<MemoryRouter><Module title="Tal módulo" does="Faz isto." needs="Precisa disso."><p>conteúdo</p></Module></MemoryRouter>);
   expect(screen.getByRole('link', { name: '← Início' }).getAttribute('href')).toBe('/');
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Tal módulo');
   expect(screen.getByText(/Faz isto\./)).toBeTruthy();
   expect(screen.getByText(/Precisa disso\./)).toBeTruthy();
-  expect(screen.getByRole('note').innerHTML).toBe('Este site <strong>nunca</strong> pede sua frase de recuperação.');
   expect(screen.getByText('conteúdo')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
+  expect(screen.queryByRole('note')).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Sua sessão' })).toBeNull();
+  expect(container.querySelector('aside, .ui-lateral, .ui-colunas')).toBeNull();
 });
 
 // T08-22: o jsdom não calcula layout; o que dá para travar é a regra no CSS e a classe no componente.
@@ -165,7 +173,7 @@ it('AjudaTermo: outras teclas não fecham', () => {
 });
 
 // T08-22: links do painel e "Publicar o contrato" com alvo de 44 px (regra no CSS + classe no componente).
-it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel e "Publicar o contrato" levam a classe', () => {
+it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel leva a classe, e o link-botão "Ir para o passo 2" tem o alvo do .botao', () => {
   const css = readFileSync(resolve(process.cwd(), 'src/ui/ui.css'), 'utf8');
   const rule = css.split('\n').find((l) => l.startsWith('.ui-link-alvo {')) ?? '';
   expect(rule).toMatch(/min-height:\s*44px/);
@@ -175,6 +183,6 @@ it('ui-link-alvo: regra com min-height 44px; o link do contrato no painel e "Pub
   const panel = render(<SessionPanel />);
   expect(panel.container.querySelector('a.ui-link-alvo')).toBeTruthy();
   cleanup();
-  const req = render(<MemoryRouter><Requirements conexao={undefined} contrato={undefined} /></MemoryRouter>);
-  expect(req.container.querySelector('a.ui-link-alvo')?.textContent).toBe('Publicar o contrato');
+  // o link do bloqueio "Antes, publique o contrato" é um .botao (link-botão): o alvo de 44 px vem da regra do .botao
+  expect(css).toMatch(/\nbutton, \.botao \{[^}]*min-height:\s*44px/);
 });

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NETWORK } from '../../chain/network';
@@ -7,6 +7,7 @@ import { simulateIpfs } from '../chain/ipfsFake';
 import { save, readSession, clearSession } from '../../session/storage';
 import { clearWalletChanged, useWalletLive } from '../../session/wallet';
 import { installWallet, removeWallet } from '../../session/walletFake';
+import { Shell } from '../../ui/Shell';
 import { CreateStub } from './CreateStub';
 import { IssueModule } from './IssueModule';
 import { ProofModule } from './ProofModule';
@@ -31,29 +32,42 @@ beforeEach(() => { localStorage.clear(); clearSession(); clearWalletChanged(); s
 afterEach(() => { cleanup(); removeWallet(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const buttonIssue = () => screen.getByRole('button', { name: /^Entreg(ar|ando)/ }) as HTMLButtonElement;
-const main = (c: HTMLElement) => c.querySelectorAll('.botao-principal').length;
+// Conta só os principais visíveis: o painel da carteira, fechado, fica no DOM (`hidden`) com o "Conectar MetaMask" dentro.
+const main = (c: HTMLElement) => [...c.querySelectorAll('.botao-principal')].filter((b) => !b.closest('[hidden]')).length;
 
 function build(route: string) {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <Routes>
-        <Route path="/" element={<p>início</p>} />
-        <Route path="/criar" element={<CreateStub />} />
-        <Route path="/publicar" element={<PublishModule />} />
-        <Route path="/emitir" element={<IssueModule />} />
-        <Route path="/prova" element={<ProofModule />} />
+        <Route element={<Shell />}>
+          <Route path="/" element={<p>início</p>} />
+          <Route path="/criar" element={<CreateStub />} />
+          <Route path="/publicar" element={<PublishModule />} />
+          <Route path="/emitir" element={<IssueModule />} />
+          <Route path="/prova" element={<ProofModule />} />
+        </Route>
       </Routes>
     </MemoryRouter>,
   );
 }
 
+const blocker = (title: 'Antes, conecte a carteira' | 'Antes, publique o contrato') => screen.queryByRole('note', { name: title });
+const topButton = () => document.querySelector('button.ui-carteira') as HTMLButtonElement; // o do topo (o do cartão fica dentro do bloqueio)
+const panelOpen = () => topButton().getAttribute('aria-expanded') === 'true';
+// Abre o painel do topo pelo cartão de bloqueio, como o aluno faz.
+const openByBlocker = () => fireEvent.click(within(blocker('Antes, conecte a carteira')!).getByRole('button', { name: 'Conectar carteira' }));
+const connectInPanel = () => fireEvent.click(screen.getByRole('button', { name: 'Conectar MetaMask' }));
+const closedBy = (text: string) => (screen.getByText(text).closest('details') as HTMLDetailsElement).open === false;
+
 // ---------- moldura e aviso ----------
-it.each(['/criar', '/publicar', '/emitir', '/prova'])('%s: aviso da frase de recuperação, link ← Início e painel da sessão', (route) => {
+it.each(['/criar', '/publicar', '/emitir', '/prova'])('%s: a frase de recuperação aparece uma vez (na casca), com link ← Início e a sessão no rodapé fechado', (route) => {
   build(route);
-  expect(screen.getByRole('note').textContent).toContain('nunca pede sua frase de recuperação');
+  const phrase = screen.getAllByRole('note').filter((n) => n.textContent?.includes('nunca pede sua frase de recuperação'));
+  expect(phrase).toHaveLength(1); // o módulo não repete; o cartão de bloqueio é outro note
   expect(screen.getByRole('link', { name: '← Início' }).getAttribute('href')).toBe('/');
-  expect(screen.getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
-  expect(screen.getAllByRole('note')).toHaveLength(1); // uma vez por página (o Conectar não repete)
+  const footer = screen.getByRole('contentinfo');
+  expect((footer.querySelector('details') as HTMLDetailsElement).open).toBe(false);
+  expect(within(footer).getByRole('heading', { name: 'Sua sessão' })).toBeTruthy();
 });
 
 it('/criar é um stub com texto e link de volta', () => {
@@ -64,8 +78,8 @@ it('/criar é um stub com texto e link de volta', () => {
   expect(screen.getByText('início')).toBeTruthy();
 });
 
-// ---------- Já tenho contrato (migrado de Assistente.leves/Assistente) ----------
-it('"Já tenho contrato" sem carteira não chama checarContrato', () => {
+// ---------- Já tenho um contrato (migrado de Assistente.leves/Assistente) ----------
+it('"Já tenho um contrato" sem carteira não chama checarContrato', () => {
   const spy = vi.spyOn(mockChain, 'checarContrato');
   build('/emitir');
   fireEvent.change(screen.getByLabelText(/Endereço do contrato/), { target: { value: CONTRACT } });
@@ -540,14 +554,16 @@ it('só falhou: o botão aparece e leva à prova', async () => {
 });
 
 // ---------- publicar e prova ----------
-it('/publicar sem carteira mostra Conectar e nada de publicar; conectado mostra publicar, o atalho e depois o link para emitir', async () => {
+it('/publicar sem carteira mostra o bloqueio e nada de publicar; conectado pelo painel mostra publicar, o atalho e depois o link para emitir', async () => {
   build('/publicar');
-  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Publicar o contrato', level: 2 })).toBeNull();
-  expect(screen.queryByText('Já tenho contrato')).toBeNull();
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  expect(screen.queryByText('Já tenho um contrato')).toBeNull();
+  openByBlocker();
+  connectInPanel();
   expect(await screen.findByRole('heading', { name: 'Publicar o contrato', level: 2 })).toBeTruthy();
-  expect(screen.getByText('Já tenho contrato')).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeNull();
+  expect(closedBy('Já tenho um contrato')).toBe(true);
   expect(screen.queryByText('Continuar: entregar aos membros')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Publicar meu contrato' }));
   const link = await screen.findByRole('link', { name: 'Continuar: entregar aos membros' });
@@ -555,31 +571,65 @@ it('/publicar sem carteira mostra Conectar e nada de publicar; conectado mostra 
   expect(readSession().contrato).toBe(CONTRACT);
 });
 
-it('/publicar: depois de conectar, a lista de contratos de antes continua na tela e continuar grava o contrato', async () => {
+it('/publicar: depois de conectar, a lista de contratos de antes continua no painel e continuar grava o contrato', async () => {
   build('/publicar');
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  openByBlocker();
+  connectInPanel();
   fireEvent.click(await screen.findByText(`Continuar com o contrato ${CONTRACT}`));
   expect(readSession().contrato).toBe(CONTRACT);
   expect(screen.getByRole('link', { name: 'Continuar: entregar aos membros' })).toBeTruthy();
 });
 
-it('/emitir sem contrato: oferece o atalho e o link para publicar', () => {
-  save({ conexao: CONNECTION, arte: ARTWORK });
-  build('/emitir');
-  expect(screen.getByText('Já tenho contrato')).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Publicar o contrato' }).getAttribute('href')).toBe('/publicar');
+// ---------- cartões de bloqueio (F: carteira no topo) ----------
+it.each(['/emitir', '/prova'])('%s sem carteira: "Antes, conecte a carteira" com o botão que abre o painel; "Já tenho um contrato" visível e fechado', (route) => {
+  build(route);
+  const card = blocker('Antes, conecte a carteira')!;
+  expect(card).toBeTruthy();
+  expect(blocker('Antes, publique o contrato')).toBeNull();
+  expect(within(card).getByRole('button', { name: 'Conectar carteira' }).className).toContain('botao-principal');
+  expect(screen.getByText('Já tenho um contrato')).toBeTruthy();
+  expect(closedBy('Já tenho um contrato')).toBe(true);
+  expect(screen.queryByText('Abrir no Remix')).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Emitir certificados' })).toBeNull();
+});
+
+it.each(['/emitir', '/prova'])('%s com carteira e sem contrato: "Antes, publique o contrato" com o link para o passo 2; "Já tenho um contrato" visível e fechado', (route) => {
+  save({ conexao: CONNECTION, arte: ARTWORK });
+  build(route);
+  const card = blocker('Antes, publique o contrato')!;
+  expect(card).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeNull();
+  const link = within(card).getByRole('link', { name: 'Ir para o passo 2: Publicar' });
+  expect(link.getAttribute('href')).toBe('/publicar');
+  expect(link.className).toContain('botao-principal');
+  expect(closedBy('Já tenho um contrato')).toBe(true);
+  expect(screen.queryByRole('heading', { name: 'Emitir certificados' })).toBeNull();
+  expect(screen.queryByText('Abrir no Remix')).toBeNull();
+});
+
+it('/publicar sem carteira: o bloqueio no lugar da tela, sem Connect dentro da página; com carteira: publicar + "Já tenho um contrato" fechado', async () => {
+  const { container } = build('/publicar');
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
+  expect(container.querySelector('main')!.querySelector('.ui-painel')).toBeNull(); // o painel mora no topo, não na página
+  expect(within(container.querySelector('main')!).queryByRole('heading', { name: 'Conectar a carteira' })).toBeNull();
+  expect(screen.queryByText('Já tenho um contrato')).toBeNull();
+  cleanup();
+  save({ conexao: CONNECTION });
+  build('/publicar');
+  expect(blocker('Antes, conecte a carteira')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Publicar meu contrato' })).toBeTruthy();
+  expect(closedBy('Já tenho um contrato')).toBe(true);
 });
 
 it('/prova pede carteira e contrato antes de mostrar a prova', async () => {
   build('/prova');
-  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
-  expect(screen.getByText('Já tenho contrato')).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
   expect(screen.queryByText('Abrir no Remix')).toBeNull();
   cleanup();
   save({ conexao: CONNECTION, contrato: CONTRACT });
   build('/prova');
   await inProof();
+  expect(screen.queryByRole('note', { name: /^Antes,/ })).toBeNull();
 });
 
 // ---------- T08-15: o Conectar não some no meio da conexão ----------
@@ -589,44 +639,69 @@ it.each(['/emitir', '/prova'])('%s: com carteira e contrato já gravados na aber
   expect(screen.queryByRole('heading', { name: 'Conectar a carteira' })).toBeNull();
 });
 
-it.each(['/emitir', '/prova'])('%s: contrato de outra conta é descartado ao conectar, e o aviso fica na tela', async (route) => {
+// Antes (Requirements) o Conectar travava "só para um lado" para estes avisos não sumirem junto com o bloqueio. Agora eles vivem no painel do topo,
+// que não desmonta: o bloqueio troca de "conecte" para "publique o contrato" e os dois avisos continuam lá.
+it.each(['/emitir', '/prova'])('%s: contrato de outra conta é descartado ao conectar, e os avisos ficam no painel mesmo com o bloqueio trocando', async (route) => {
   vi.spyOn(mockChain, 'checarContrato').mockResolvedValue({ ok: false, reconhecido: true, motivo: 'dono é outro' });
   save({ contrato: CONTRACT });
   build(route);
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
+  openByBlocker();
+  connectInPanel();
   expect(await screen.findByText('O contrato guardado neste navegador não é desta carteira e foi descartado.')).toBeTruthy();
   await waitFor(() => expect(readSession().contrato).toBeUndefined());
   expect(screen.getByText(/^Conectado: conta /)).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Conectar a carteira' })).toBeTruthy();
+  expect(panelOpen()).toBe(true);
+  expect(blocker('Antes, conecte a carteira')).toBeNull(); // o bloqueio mudou (conexão feita, contrato descartado)…
+  expect(blocker('Antes, publique o contrato')).toBeTruthy(); // …e os avisos acima não saíram junto
+});
+
+it.each(['/emitir', '/prova'])('%s: com o painel fechado no meio da conexão, os avisos reabrem o painel sozinhos', async (route) => {
+  vi.spyOn(mockChain, 'checarContrato').mockResolvedValue({ ok: false, reconhecido: true, motivo: 'dono é outro' });
+  save({ contrato: CONTRACT });
+  build(route);
+  openByBlocker();
+  connectInPanel();
+  fireEvent.click(topButton()); // fecha antes de a resposta chegar
+  expect(panelOpen()).toBe(false);
+  expect(await screen.findByText('O contrato guardado neste navegador não é desta carteira e foi descartado.')).toBeTruthy();
+  expect(panelOpen()).toBe(true);
 });
 
 function Live() { useWalletLive(); return null; }
 // ---------- A-P1 (T08-13): conexão descartada depois da abertura traz o Conectar de volta ----------
-it.each(['/emitir', '/prova'])('%s: aberto conectado, se a conexão cai (MetaMask travada), o botão Conectar MetaMask aparece', (route) => {
+it.each(['/emitir', '/prova'])('%s: aberto conectado, se a conexão cai (MetaMask travada), o bloqueio "conecte a carteira" e o botão do topo voltam', (route) => {
   save({ conexao: CONNECTION, contrato: CONTRACT });
   build(route);
-  expect(screen.queryByText('Conectar MetaMask')).toBeNull();
+  expect(blocker('Antes, conecte a carteira')).toBeNull();
+  expect(topButton().textContent).toBe('0x51bE…04aa');
   act(() => save({ conexao: undefined }));
-  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
+  expect(topButton().textContent).toBe('Conectar carteira');
 });
 
-it.each(['/emitir', '/prova'])('%s: troca de conta ao vivo: o aviso "a carteira mudou" e o Conectar aparecem', async (route) => {
+it.each(['/emitir', '/prova'])('%s: troca de conta ao vivo: o painel abre sozinho com o aviso "a carteira mudou" e o Conectar', async (route) => {
   const c = installWallet({ eth_accounts: [CONNECTION.conta], eth_chainId: '0xaa36a7' });
   save({ conexao: CONNECTION, contrato: CONTRACT });
-  render(<MemoryRouter initialEntries={[route]}><Live /><Routes><Route path={route} element={route === '/emitir' ? <IssueModule /> : <ProofModule />} /></Routes></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[route]}><Live /><Routes><Route element={<Shell />}><Route path={route} element={route === '/emitir' ? <IssueModule /> : <ProofModule />} /></Route></Routes></MemoryRouter>);
   expect(screen.queryByText('Sua carteira ou rede mudou. Conecte de novo.')).toBeNull();
+  expect(panelOpen()).toBe(false);
   await c.emitir('accountsChanged', [CONTRACT]); // outra conta (a da sessão é MEMBRO)
   expect(screen.getByText('Sua carteira ou rede mudou. Conecte de novo.')).toBeTruthy();
-  expect(screen.getByText('Conectar MetaMask')).toBeTruthy();
+  expect(panelOpen()).toBe(true);
+  expect(screen.getByRole('button', { name: 'Conectar MetaMask' })).toBeTruthy();
+  expect(blocker('Antes, conecte a carteira')).toBeTruthy();
 });
 
 // ---------- B-D3 (T08-06): uma ação principal por tela no /publicar ----------
-it('/publicar com contrato guardado e sem conexão: só o Conectar é principal', () => {
+it('/publicar com contrato guardado e sem conexão: só o "Conectar carteira" do cartão é principal', () => {
   save({ contrato: CONTRACT });
   const { container } = build('/publicar');
-  const main = container.querySelectorAll('.botao-principal');
-  expect(main).toHaveLength(1);
-  expect(main[0]?.textContent).toBe('Conectar MetaMask');
+  const principal = [...container.querySelectorAll('.botao-principal')].filter((b) => !b.closest('[hidden]'));
+  expect(principal).toHaveLength(1);
+  expect(principal[0]?.textContent).toBe('Conectar carteira');
+  expect(principal[0]?.closest('[role="note"]')).toBeTruthy();
 });
 
 it('/publicar com contrato guardado e conectado: só o "Continuar: entregar aos membros" é principal', async () => {
@@ -641,8 +716,9 @@ it('/publicar com contrato guardado e conectado: só o "Continuar: entregar aos 
 // ---------- T-10 item 7: 1 botão principal por estado ----------
 it('/publicar: 1 botão principal em cada estado (conectar → publicar → continuar → publicar outro)', async () => {
   const r = build('/publicar');
-  expect(main(r.container)).toBe(1); // Conectar MetaMask
-  fireEvent.click(screen.getByText('Conectar MetaMask'));
+  expect(main(r.container)).toBe(1); // Conectar carteira (cartão de bloqueio)
+  openByBlocker();
+  connectInPanel();
   fireEvent.click(await screen.findByRole('button', { name: 'Publicar meu contrato' }));
   const continueValue = await screen.findByRole('link', { name: 'Continuar: entregar aos membros' });
   expect(main(r.container)).toBe(1); // o link; "Publicar outro contrato" é secundário

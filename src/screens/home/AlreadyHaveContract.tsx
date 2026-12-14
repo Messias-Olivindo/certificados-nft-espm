@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { chain } from '../../chain';
 import type { Address } from '../../contracts/types';
 import { saveContract } from '../../session/storage';
@@ -10,7 +10,6 @@ import { Field } from '../../ui/Field';
 
 export function AlreadyHaveContract({ onContrato: onContract }: { onContrato?: (c: Address) => void }) {
   const [{ conexao: connection }] = useSession();
-  const title = useId();
   const [end, setEnd] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,8 +36,8 @@ export function AlreadyHaveContract({ onContrato: onContract }: { onContrato?: (
   }
 
   return (
-    <section aria-labelledby={title}>
-      <h3 id={title}>Já tenho contrato</h3>
+    <details className="ui-opcional">
+      <summary>Já tenho um contrato</summary>
       <TermHelp termo="contrato" />
       <Field
         label="Endereço do contrato (começa com 0x)"
@@ -55,6 +54,6 @@ export function AlreadyHaveContract({ onContrato: onContract }: { onContrato?: (
           <Button onClick={() => accept(strange)}>Continuar mesmo assim</Button>
         </Notice>
       )}
-    </section>
+    </details>
   );
 }
