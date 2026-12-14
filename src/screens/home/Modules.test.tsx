@@ -32,6 +32,8 @@ beforeEach(() => { localStorage.clear(); clearSession(); clearWalletChanged(); s
 afterEach(() => { cleanup(); removeWallet(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const buttonIssue = () => screen.getByRole('button', { name: /^Entreg(ar|ando)/ }) as HTMLButtonElement;
+// A entrega passa pela folha de confirmação: gatilho e depois "Entregar agora".
+const deliver = () => { fireEvent.click(buttonIssue()); fireEvent.click(screen.getByRole('button', { name: 'Entregar agora' })); };
 // Conta só os principais visíveis: o painel da carteira, fechado, fica no DOM (`hidden`) com o "Conectar MetaMask" dentro.
 const main = (c: HTMLElement) => [...c.querySelectorAll('.botao-principal')].filter((b) => !b.closest('[hidden]')).length;
 
@@ -309,7 +311,7 @@ it('item 1: trocar o código pelo painel com par que CONFERE libera e emite com 
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBER } });
   await confirmTeam();
   expect(buttonIssue().disabled).toBe(false);
-  fireEvent.click(buttonIssue());
+  deliver();
   await waitFor(() => expect(spy).toHaveBeenCalled());
   expect(spy.mock.calls[0][2]).toBe(`ipfs://${CID_NEW_JSON}`);
   await screen.findAllByText('emitido ✓'); // espera o envio acabar: a trava de "envio em curso" é global
@@ -475,7 +477,7 @@ it('P1-2: conferido, mas SEM a marcação da equipe: o botão fica travado, com 
   fireEvent.click(buttonIssue());
   expect(spy).not.toHaveBeenCalled();
   await confirmTeam();
-  fireEvent.click(buttonIssue());
+  deliver();
   await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
   await screen.findAllByText('emitido ✓');
 });
@@ -530,6 +532,7 @@ it('depois de emitir, o botão leva à prova e kit', async () => {
   await issueModules();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBER } });
   fireEvent.click(screen.getByRole('button', { name: /Entregar a 1 membro/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Entregar agora' }));
   await waitFor(() => expect(readSession().resultados[0]?.status).toBe('emitido'));
   expect((await screen.findAllByText('emitido ✓')).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByText(buttonProof));
@@ -548,6 +551,7 @@ it('só falhou: o botão aparece e leva à prova', async () => {
   await issueModules();
   fireEvent.change(screen.getByLabelText(/Endereços das carteiras/), { target: { value: MEMBER } });
   fireEvent.click(screen.getByRole('button', { name: /Entregar a 1 membro/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Entregar agora' }));
   await screen.findByText(/recusado/);
   fireEvent.click(screen.getByText(buttonProof));
   await inProof();

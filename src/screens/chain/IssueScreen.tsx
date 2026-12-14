@@ -7,6 +7,7 @@ import { TermHelp } from '../../ui/TermHelp';
 import { Notice } from '../../ui/Notice';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
+import { ConfirmDelivery } from './ConfirmDelivery';
 import { CID_VALID, clearCid } from './cid';
 import { SubmissionError } from './SubmissionError';
 import { applyFailures, causeError, describeError, isUncertain, saveSubmission, readSubmission, merge, same, translateRow, type ScreenError } from './submission';
@@ -43,6 +44,8 @@ export function IssueScreen({ state, update, lockVerification }: ScreenProps) {
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<ScreenError | null>(null);
   const sendingRef = useRef(false); // duplo clique no mesmo tick: o estado ainda não atualizou
+  // Folha de confirmação aberta: a lista de quem vai receber, como estava no clique do gatilho. Enquanto ela existe, nada é entregue.
+  const [confirming, setConfirming] = useState<{ kind: 'issue' | 'retry'; targets: Address[] } | null>(null);
   // O código do lote é SÓ o da Sessão: quem o troca (e o confere nos gateways) é o painel "Já tenho os códigos (CID)".
   const cid = clearCid(state.cidJson);
   const cidOk = CID_VALID.test(cid);
@@ -103,8 +106,17 @@ export function IssueScreen({ state, update, lockVerification }: ScreenProps) {
   function issue() {
     const verification = chain.validarEnderecos(text, contract); // revalida na hora do clique
     if (verification.erros.length > 0 || verification.validos.length === 0) return;
+    setConfirming({ kind: 'issue', targets: verification.validos });
+  }
+
+  // "Entregar agora": revalida de novo; se a lista mudou desde o clique, não entrega: fecha a folha e a tela mostra o estado atual.
+  function confirmDelivery() {
+    if (!confirming) return;
+    const now = confirming.kind === 'issue' ? chain.validarEnderecos(text, contract) : { validos: failed, erros: [] };
+    const unchanged = now.erros.length === 0 && now.validos.length === confirming.targets.length && now.validos.every((a, i) => same(a, confirming.targets[i]));
+    setConfirming(null);
     // base = TODAS as linhas já conhecidas: a entrega mescla, não substitui (quem ficou fora desta lista continua contado no card do início)
-    void run(verification.validos, rows);
+    if (unchanged) void run(now.validos, rows);
   }
 
   function confirmInterruption() {
@@ -183,12 +195,13 @@ export function IssueScreen({ state, update, lockVerification }: ScreenProps) {
             </tbody>
           </table>
           {failed.length > 0 && (
-            <Button onClick={() => void run(failed, rows)} disabled={!cidOk || blocked || !!lockVerification}>
+            <Button onClick={() => setConfirming({ kind: 'retry', targets: failed })} disabled={!cidOk || blocked || !!lockVerification}>
               Tentar de novo só os que falharam ({failed.length})
             </Button>
           )}
         </div>
       )}
+      {confirming && <ConfirmDelivery count={confirming.targets.length} onConfirm={confirmDelivery} onCancel={() => setConfirming(null)} />}
     </section>
   );
 }
